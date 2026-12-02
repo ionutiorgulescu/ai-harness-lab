@@ -2,3 +2,9 @@ packages:
   - apps/*
   - packages/*
   - lambdas/*
+
+# Dependency install scripts are blocked by default (supply-chain hardening).
+# Each exception is explicit and reviewed.
+allowBuilds:
+  # Its postinstall would rewrite git hooks; we install hooks via the `prepare` script instead.
+  simple-git-hooks: false
