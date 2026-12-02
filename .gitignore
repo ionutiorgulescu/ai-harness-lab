@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+
+# Test output
+coverage/
+
+# Environment (commit .env.example only)
+.env
+.env.*
+!.env.example
+
+# Market data snapshot and generated eval answers (Yahoo data is not redistributed — see docs/adr/0004)
+fixtures/data/
+fixtures/answers/
+
+# Runtime state
+workspaces/
+.localstack/
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Private local notes
+.local/
