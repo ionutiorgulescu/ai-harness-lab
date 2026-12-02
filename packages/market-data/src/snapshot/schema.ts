@@ -181,3 +181,22 @@ export const tickerSnapshotSchema = z.object({
   news: z.array(newsItemSchema),
 });
 export type TickerSnapshot = z.infer<typeof tickerSnapshotSchema>;
+
+// --- Snapshot manifest (fixtures/data/manifest.json) -------------------------------
+
+/** Describes the whole dataset: what was asked for, and what is on disk. */
+export const snapshotManifestSchema = z.object({
+  schemaVersion: z.literal(SNAPSHOT_SCHEMA_VERSION),
+  updatedAt: timestamp,
+  source: z.object({ library: z.string(), version: z.string() }),
+  range: z.object({ from: tradingDate, to: tradingDate.nullable() }),
+  tickers: z.array(
+    z.object({
+      symbol: z.string(),
+      /** fetched: downloaded in this run · cached: kept from an earlier run · failed: not on disk */
+      status: z.enum(['fetched', 'cached', 'failed']),
+      error: z.string().nullable(),
+    }),
+  ),
+});
+export type SnapshotManifest = z.infer<typeof snapshotManifestSchema>;

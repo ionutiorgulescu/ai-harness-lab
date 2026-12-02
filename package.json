@@ -27,7 +27,8 @@
     "infra:down": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless down",
     "infra:reset": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless down --volumes",
     "infra:ps": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless ps",
-    "infra:logs": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless logs -f"
+    "infra:logs": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless logs -f",
+    "data:snapshot": "tsc --build packages/market-data && node --env-file-if-exists=.env packages/market-data/dist/snapshot/cli.js"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
