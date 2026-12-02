@@ -1,0 +1,21 @@
+{
+  "name": "@harness-lab/market-data",
+  "version": "0.0.0",
+  "private": true,
+  "description": "US market data snapshot (yahoo-finance2) and read access for agent tools.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "yahoo-finance2": "4.0.6",
+    "zod": "^4.6.7"
+  }
+}
