@@ -21,7 +21,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "prepare": "simple-git-hooks"
+    "prepare": "simple-git-hooks",
+    "infra:up": "docker compose --project-directory . -f infra/docker-compose.yml up -d --wait",
+    "infra:up:serverless": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless up -d --wait",
+    "infra:down": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless down",
+    "infra:reset": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless down --volumes",
+    "infra:ps": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless ps",
+    "infra:logs": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless logs -f"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

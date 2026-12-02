@@ -147,7 +147,7 @@ Notes:
 | Monorepo     | pnpm workspaces, TypeScript, Vitest                                                                                   |
 | API / worker | NestJS (api = HTTP + SSE, worker = standalone app with BullMQ consumers)                                              |
 | Queue        | BullMQ on Redis                                                                                                       |
-| DB           | Postgres 16 + **Drizzle**                                                                                             |
+| DB           | Postgres 18 + **Drizzle**                                                                                             |
 | Market data  | `yahoo-finance2` v4 → JSON snapshot → Postgres                                                                        |
 | Sandbox      | Docker via `dockerode`, Python image with pandas/numpy/matplotlib                                                     |
 | Serverless   | LocalStack (Lambda + SQS)                                                                                             |

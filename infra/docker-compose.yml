@@ -1,0 +1,68 @@
+# Local infrastructure for the harness. Ollama runs natively on the host (ADR 0003).
+#
+#   pnpm infra:up             Postgres + Redis
+#   pnpm infra:up:serverless  + LocalStack (Lambda, SQS)
+#
+# Host ports default to non-standard values so the stack can run next to other
+# local Postgres/Redis instances; override them in .env. Ports bind to 127.0.0.1 only.
+# Credentials below are local development defaults, not secrets.
+
+name: harness-lab
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-harness}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-harness}
+      POSTGRES_DB: ${POSTGRES_DB:-harness}
+    ports:
+      - 127.0.0.1:${POSTGRES_PORT:-5433}:5432
+    volumes:
+      # Postgres 18 images keep data in a versioned subfolder of /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8.12-alpine
+    restart: unless-stopped
+    # BullMQ requires noeviction: an evicted key would silently lose a queued job.
+    # appendonly keeps queued jobs across container restarts.
+    command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction]
+    ports:
+      - 127.0.0.1:${REDIS_PORT:-6380}:6379
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:2026.11
+    profiles: [serverless] # opt-in: saves memory when not working on Lambda/SQS
+    environment:
+      SERVICES: lambda,sqs
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+    ports:
+      - 127.0.0.1:${LOCALSTACK_PORT:-4566}:4566
+    volumes:
+      - localstack-data:/var/lib/localstack
+      # Lambda functions run in sibling containers started through the host's Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:4566/_localstack/health]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres-data:
+  redis-data:
+  localstack-data:

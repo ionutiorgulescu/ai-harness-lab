@@ -84,7 +84,7 @@ infra/          docker-compose, LocalStack init scripts
 | Queue            | BullMQ on Redis                        | Durable step jobs, retries, delays, pause/resume — the backbone of resumable runs |
 | Serverless       | LocalStack (Lambda + SQS)              | Lambda-shaped remote tools and SQS fan-out, all local                             |
 | Models           | Ollama **on the host** (not in Docker) | Docker on macOS can't use the Apple GPU; host Ollama uses Metal                   |
-| Storage          | Postgres 16 + pgvector                 | Run state, event log, semantic memory in one place                                |
+| Storage          | Postgres 18 + pgvector                 | Run state, event log, semantic memory in one place                                |
 | Tracing          | OpenTelemetry → Jaeger                 | Standard, free, local                                                             |
 | Schemas          | zod → JSON Schema                      | Tool inputs validated on both sides of the model                                  |
 | UI               | React + Vite + SSE                     | Small; no SSR needed                                                              |
