@@ -1,0 +1,6 @@
+dist/
+coverage/
+pnpm-lock.yaml
+fixtures/data/
+fixtures/answers/
+.local/

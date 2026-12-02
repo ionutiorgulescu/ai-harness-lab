@@ -18,7 +18,7 @@ The end goal is an experiment: **does a small model with a strong harness beat a
 
 ## What the agent does
 
-You ask a research question about US stocks — *"Compare AAPL and MSFT operating margin over the last 4 years"* — and the agent:
+You ask a research question about US stocks — _"Compare AAPL and MSFT operating margin over the last 4 years"_ — and the agent:
 
 1. gathers data with typed tools (prices, financial statements, key stats, news),
 2. writes and runs pandas code in an isolated, network-less Docker sandbox,
@@ -48,17 +48,17 @@ Key design choices (see [`docs/adr/`](docs/adr/)):
 
 ## Harness building blocks
 
-| Building block | Implementation | Status |
-|---|---|---|
-| System prompt | Versioned prompt templates | ⬜ |
-| Tools | Typed tool contract (zod), errors returned as observations | ⬜ |
-| Sandbox | Per-run Docker container: no network, resource limits, non-root | ⬜ |
-| Filesystem | Run workspace + agent scratchpad | ⬜ |
-| Memory & context | Token budgeting and compaction | ⬜ |
-| Feedback loops | Grounding check on every reported number | ⬜ |
-| Guardrails & HITL | Policy engine + approval queue + injection defenses | ⬜ |
-| Observability | Append-only event log, per-step tokens and latency | ⬜ |
-| Evals | Question set with computed answers, model × config matrix | ⬜ |
+| Building block    | Implementation                                                  | Status |
+| ----------------- | --------------------------------------------------------------- | ------ |
+| System prompt     | Versioned prompt templates                                      | ⬜     |
+| Tools             | Typed tool contract (zod), errors returned as observations      | ⬜     |
+| Sandbox           | Per-run Docker container: no network, resource limits, non-root | ⬜     |
+| Filesystem        | Run workspace + agent scratchpad                                | ⬜     |
+| Memory & context  | Token budgeting and compaction                                  | ⬜     |
+| Feedback loops    | Grounding check on every reported number                        | ⬜     |
+| Guardrails & HITL | Policy engine + approval queue + injection defenses             | ⬜     |
+| Observability     | Append-only event log, per-step tokens and latency              | ⬜     |
+| Evals             | Question set with computed answers, model × config matrix       | ⬜     |
 
 ## Tech stack
 
