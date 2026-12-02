@@ -8,6 +8,7 @@ export default {
       'always',
       [
         'core',
+        'config',
         'providers',
         'tools',
         'market-data',
