@@ -1,80 +1,99 @@
-# AI Harness Lab — 3-Week Sprint Plan
+# AI Harness Lab — 5-Week Plan
 
-> Goal: learn **harness engineering** by building a local-only AI research agent for US stocks.
+> Goal: learn **harness engineering** by building a local-only AI research agent for US stocks,
+> as a small polyglot system: a **Java** API and agent runtime, a **Python** model gateway,
+> and a **TypeScript** web UI and data tooling.
 > Reference: Databricks, _"What is an AI Agent Harness?"_ — its 8 building blocks are the checklist.
-> Budget: **3 weeks × ~15 h = ~45 h.** A 2-week version is possible by stopping at the **cut line** (see §4).
-> The longer, deeper version of this plan is kept as a backlog in [full-plan-16w.md](full-plan-16w.md) (written for the earlier coding-agent idea; the harness topics still apply).
+> Budget: **5 weeks × ~15 h = ~75 h.** A shorter version is possible by stopping at the **cut line** (§5).
+> A longer, deeper backlog is kept in [full-plan-16w.md](full-plan-16w.md).
 
 ---
 
-## 1. What changed vs the 16-week plan
+## 1. Why the plan changed (2026-12-08)
 
-To fit 45 hours, depth is traded for breadth. Every building block is still touched, but simpler:
+The first version used NestJS for the API and a TypeScript agent core. It now splits into
+services by responsibility, each in the language that suits it best:
 
-| Area          | 16-week plan                                | Sprint version                                              |
-| ------------- | ------------------------------------------- | ----------------------------------------------------------- |
-| Observability | OpenTelemetry + Jaeger                      | Own event log + per-step tokens/latency in the UI           |
-| Memory        | Compaction + pgvector long-term memory      | Compaction + a `NOTES.md` scratchpad file only              |
-| Verification  | Tests + critic model + re-planning          | Grounding check: every number must come from a tool result  |
-| Lambda / SQS  | Several Lambda tools + SQS eval fan-out     | One Lambda tool + one SQS-triggered "new data" flow         |
-| Evals         | 15–30 tasks, experiment matrix, HTML report | 10–15 questions, script prints a comparison table           |
-| Decisions     | ADRs written during Phase 0                 | Decided now (see §3), recorded as short ADRs in `docs/adr/` |
-| UI            | Timeline, diffs, trace links                | Runs list, live timeline, approve/deny, final report        |
+| Concern                                                | Language / stack                            | Why                                                                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API, agent loop, tools, guardrails, persistence, queue | **Java 25 + Spring Boot 4**                 | Long-running, stateful, security-critical orchestration: strong typing, mature transactions, virtual threads for many concurrent blocking calls. |
+| Everything about talking to models                     | **Python 3 + FastAPI**                      | The AI ecosystem lives in Python (tokenizers, model clients, eval and data tooling). Isolating it keeps model concerns out of the control plane. |
+| Web UI, market-data snapshot tooling                   | **TypeScript** (already built for the data) | React for the UI; the `yahoo-finance2` snapshot downloader from block 1.1 stays as is.                                                           |
+
+**The key security property:** the service that talks to the model (Python) never authorizes
+actions. It returns _proposed_ tool calls; the Java service checks them against policy, asks a
+human when needed, and executes them. A compromised or confused model can't bypass guardrails
+by going through the gateway.
+
+What moves where:
+
+- The TypeScript `harness-core` and `config` packages (empty / unused by the new design) are
+  removed. Their principles carry over: a framework-free core module and fail-fast validated
+  config now exist in Java and Python.
+- ADRs 0001 (TS core), 0002 (BullMQ) and 0005 (Drizzle) are superseded by new ADRs (block 1.2).
+  The decisions behind them — framework-free core, one step per queue job — still stand.
+
+### Sprint simplifications vs the 16-week backlog (unchanged)
+
+| Area          | 16-week plan                                | This plan                                                                     |
+| ------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
+| Observability | OpenTelemetry + Jaeger                      | Own event log + per-step tokens/latency; trace IDs propagated across services |
+| Memory        | Compaction + pgvector long-term memory      | Compaction + a `NOTES.md` scratchpad only                                     |
+| Verification  | Tests + critic model + re-planning          | Grounding check: every number must come from a tool result                    |
+| Lambda / SQS  | Several Lambda tools + SQS eval fan-out     | One Lambda tool + one SQS-triggered "new data" flow                           |
+| Evals         | 15–30 tasks, experiment matrix, HTML report | 10–15 questions, a comparison table                                           |
+| UI            | Timeline, diffs, trace links                | Runs list, live timeline, approve/deny, final report                          |
 
 ### Delivery process
 
-Each block follows the same rhythm: design notes before code, small focused commits, a working demo (test, CLI run or UI), and a short engineering note in `docs/notes/<block>.md` covering what was built, the key concepts and trade-offs, and where to look in the code.
-
-### Engineering standards (this repo is public and portfolio-grade)
-
-The repo will be published on GitHub and may be read by hiring teams. It should read like a well-run production codebase, not a tutorial dump. These standards apply from the first commit:
-
-**Front page and docs**
-
-- `README.md` is the front page: what it is, why it exists, architecture diagram, one-command quickstart, demo GIF/screenshots, eval results, design decisions, known limitations, disclaimer.
-- `docs/adr/` — short Architecture Decision Records for every significant choice (context → decision → consequences).
-- `docs/notes/` — engineering notes per block (what was built, key concepts, trade-offs, where to look in the code).
-- `docs/threat-model.md` (written in 2.2) — the agent's attack surface: prompt injection, sandbox escape, tool misuse, and the controls for each.
-
-**Code quality**
-
-- TypeScript `strict` plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`.
-- ESLint flat config with `typescript-eslint` strict type-checked rules; Prettier; `.editorconfig`.
-- **Architecture boundaries enforced by tooling**, not convention: `harness-core` may not import NestJS, BullMQ, Drizzle, Docker or Ollama (lint rule / dependency-cruiser fails the build).
-- Config validated with zod at startup; `.env.example` documents every variable; fail fast on bad config.
-- Structured logging (pino) with `runId` correlation; typed errors at module boundaries; no `any` in public APIs.
-
-**Testing**
-
-- Unit tests (Vitest) for core logic, driven by the deterministic `FakeProvider` — no LLM needed.
-- Integration tests with Testcontainers (Postgres, Redis) for the queue/persistence layer.
-- Tests that need a real model are tagged and excluded from CI; evals are a separate command.
-- Coverage reported for `harness-core`.
-
-**CI and git workflow**
-
-- GitHub Actions on every push/PR: install → lint → typecheck → test → build. Dependabot for dependencies.
-- **Conventional Commits** (`feat(core): add tool registry`), enforced with commitlint.
-- One branch + PR per block, with a description (what / why / how it was tested), squash-merged into `main`. Git history tells the story of the build.
-- A tag per milestone (`v0.1.0` end of week 1, `v0.2.0` end of week 2, `v1.0.0` end of sprint) with `CHANGELOG.md` entries.
-
-**Security and data**
-
-- No secrets in git; `.env` ignored; pre-commit secret scan.
-- **The Yahoo data snapshot is not committed** (Yahoo's data is for personal use). The repo commits the snapshot _script_, the ticker universe and the eval _questions_; data and expected answers are generated locally. Tests use small synthetic fixtures.
-- Sandbox hardening documented and tested.
-- Clear "paper trading only, not investment advice" disclaimer.
-
-**Developer experience**
-
-- `.nvmrc`, `packageManager` pinned in `package.json`, `engines` field.
-- One-command setup: `pnpm bootstrap` (install, compose up, migrate, snapshot) and `pnpm dev`.
+Each block follows the same rhythm: design notes before code, small focused commits, a working
+demo (test, HTTP call or UI), and a short engineering note in `docs/notes/<block>.md` covering
+what was built, the key concepts and trade-offs, and where to look in the code. For the Java and
+Python services, the notes also map each concept to its TypeScript/NestJS equivalent.
 
 ---
 
-## 2. What the agent does
+## 2. Engineering standards (public, portfolio-grade repo)
 
-**An equity research analyst for US stocks.** You ask a question in the UI; the agent gathers data with tools, runs analysis code in a sandbox, and returns a short report with numbers, a chart and the source of every figure. It can also take a few **paper-trading actions** that need your approval.
+Applies to every stack from its first commit.
+
+**Docs:** `README.md` front page · ADRs in `docs/adr/` · engineering notes in `docs/notes/` ·
+`docs/threat-model.md` (block 4.2) · an API contract in `contracts/`.
+
+| Standard           | Java service (`services/api`)                                    | Python service (`services/ai`)                       | TypeScript (`apps/web`, `packages/market-data`) |
+| ------------------ | ---------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
+| Toolchain pinning  | Gradle wrapper + Java toolchain (JDK 25 auto-provisioned)        | `uv` + `.python-version` + `uv.lock`                 | `.nvmrc`, pinned pnpm (done)                    |
+| Build              | Gradle 9 (Kotlin DSL), multi-module                              | `uv` project, `src/` layout                          | pnpm workspace, `tsc --build` (done)            |
+| Formatting         | Spotless (palantir-java-format)                                  | ruff format                                          | Prettier (done)                                 |
+| Static analysis    | Error Prone + NullAway (null safety at compile time)             | ruff (lint) + mypy `--strict`                        | ESLint strict type-checked (done)               |
+| Architecture rules | `core` module has no Spring dependency (Gradle) + ArchUnit tests | import-linter: providers never import the HTTP layer | —                                               |
+| Config             | `@ConfigurationProperties` + Bean Validation, fail fast          | `pydantic-settings`, fail fast                       | zod (snapshot tooling)                          |
+| Tests              | JUnit 5, AssertJ, Testcontainers, WireMock                       | pytest, respx (HTTP mocks), schemathesis (contract)  | Vitest (done)                                   |
+| Logging            | Structured JSON logs, `runId` + trace ID in MDC                  | structlog, same IDs from request headers             | —                                               |
+| Container          | Multi-stage Dockerfile, non-root, layered jar                    | Multi-stage Dockerfile, non-root, slim base          | —                                               |
+
+**Cross-service:**
+
+- **Contract-first API between Java and Python:** `contracts/ai-gateway.openapi.yaml` is the
+  source of truth. Python is tested for conformance against it; Java generates its client from it.
+- **Snapshot data contract:** the zod snapshot schema is exported as JSON Schema
+  (`contracts/market-snapshot.schema.json`) and validated by the Java importer.
+- **Correlation:** every request carries a W3C `traceparent` header and a run ID, logged on both sides.
+
+**CI and git:** one GitHub Actions workflow with a job per stack (path filters, so a Python-only
+change doesn't rebuild Java) · Conventional Commits (commitlint, done) · one branch + PR per block,
+squash-merged · tags `v0.1.0` … `v1.0.0` with `CHANGELOG.md`.
+
+**Security and data:** no secrets in git, gitleaks in CI (done) · Yahoo data never committed (done)
+· sandbox hardening tested · "paper trading only, not investment advice" disclaimer.
+
+---
+
+## 3. What the agent does
+
+**An equity research analyst for US stocks.** You ask a question in the UI; the agent gathers data
+with tools, runs analysis code in a sandbox, and returns a short report with numbers, a chart and
+the source of every figure. It can also take a few **paper-trading actions** that need your approval.
 
 Example questions:
 
@@ -83,210 +102,217 @@ Example questions:
 - "What's NVDA's 1-year return vs QQQ, and its annualized volatility?"
 - "Build a watchlist of the 3 lowest forward P/E names among these 15 large caps."
 
-### Data: `yahoo-finance2` (npm, v4.x, unofficial Yahoo Finance API)
+### Data (built in block 1.1)
 
-A **snapshot script** pulls data once per ticker into `fixtures/data/` (JSON) and loads it into Postgres. **All runs and evals read the snapshot**, not live Yahoo. This keeps runs offline, fast and reproducible: eval answers don't change under us, and we don't hit Yahoo's rate limits. The snapshot is **gitignored**; anyone cloning the repo regenerates it with one command.
+A `yahoo-finance2` snapshot of 47 tickers (40 stocks, 7 ETFs): ~10 years of daily prices, profile,
+key stats, annual and quarterly statements, news headlines. Stored as validated JSON in
+`fixtures/data/` (gitignored), imported into Postgres by the Java service. Runs and evals never
+call Yahoo.
 
-Modules we use per ticker (universe: ~30–50 large US stocks + a few ETFs like SPY, QQQ):
+### Tools (all executed by the Java service)
 
-| `yahoo-finance2` module                                                                                     | What we store                                                               | Used by tool                   |
-| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------ |
-| `chart`                                                                                                     | Daily OHLCV + adjusted close, ~10 years                                     | `get_prices`                   |
-| `quoteSummary` (`assetProfile`, `summaryDetail`, `defaultKeyStatistics`, `financialData`, `calendarEvents`) | Sector, industry, market cap, valuation ratios, margins, next earnings date | `get_profile`, `get_key_stats` |
-| `fundamentalsTimeSeries`                                                                                    | Annual + quarterly income statement, balance sheet, cash flow               | `get_financials`               |
-| `search` (news)                                                                                             | Recent headlines + summaries per ticker                                     | `get_news`                     |
-| `quote`                                                                                                     | Latest quote at snapshot time                                               | `get_quote`                    |
-
-Notes:
-
-- v4 uses an instance (`new YahooFinance()`), requires Node ≥ 22 (the repo pins 24 via `.nvmrc`).
-- It's an **unofficial** API: it can change or break, and Yahoo's data is for personal use. The snapshot isolates the harness from both problems. Verify exact module fields in block 1.1 before writing the tools.
-- **Paper trading only.** Orders go to a simulated portfolio in Postgres, priced from the snapshot. The project never connects to a real brokerage.
-- **Not investment advice.** We evaluate whether the harness gets the numbers right, not whether the ideas are good.
-
-### Tools
-
-| Tool                                                                       | Side effect                         | Runs in                               |
-| -------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------- |
-| `list_tickers`, `get_profile`, `get_quote`, `get_key_stats`                | none                                | in-process                            |
-| `get_prices(ticker, from, to, interval)`                                   | none                                | in-process                            |
-| `get_financials(ticker, statement, period)`                                | none                                | in-process                            |
-| `get_news(ticker, limit)`                                                  | none (output is **untrusted text**) | in-process                            |
-| `run_python(code)` — pandas/numpy/matplotlib, data files mounted read-only | none on host                        | Docker sandbox                        |
-| `compute_indicators(ticker, indicators)`                                   | none                                | **LocalStack Lambda** (week 3)        |
-| `write_note` / `read_notes` (`NOTES.md` scratchpad)                        | write (run workspace)               | in-process                            |
-| `add_to_watchlist`                                                         | write                               | in-process, **policy-gated**          |
-| `place_paper_order(ticker, side, qty)`                                     | write, money-like                   | in-process, **always needs approval** |
-| `publish_report`                                                           | write                               | in-process, needs approval            |
-
-### Why this domain is good for learning harnesses
-
-- **Objective evals.** Questions have numeric answers computed directly from the snapshot, so scoring is "within tolerance or not".
-- **Verification has a real job.** Hallucinated financial numbers are the classic failure; the harness checks every figure in the report against tool outputs.
-- **Context pressure is real.** 10 years of daily prices or 4 statements × 4 years overflow a small local model's context, so the harness must truncate, summarize or push work into `run_python`.
-- **Prompt injection is realistic.** News text is untrusted input. A planted headline tells the agent to sell everything; the policy engine must block it.
-- **Approvals feel real.** Paper orders and published reports are natural human-in-the-loop checkpoints.
+| Tool                                                                 | Side effect                         | Runs in                         |
+| -------------------------------------------------------------------- | ----------------------------------- | ------------------------------- |
+| `list_tickers`, `get_profile`, `get_quote`, `get_key_stats`          | none                                | Java (Postgres)                 |
+| `get_prices(ticker, from, to)`, `get_financials(ticker, period)`     | none                                | Java (Postgres)                 |
+| `get_news(ticker, limit)`                                            | none (output is **untrusted text**) | Java (Postgres)                 |
+| `run_python(code)` — pandas/numpy/matplotlib, data mounted read-only | none on host                        | Docker sandbox                  |
+| `compute_indicators(ticker, indicators)`                             | none                                | **LocalStack Lambda** (Python)  |
+| `write_note` / `read_notes` (`NOTES.md` scratchpad)                  | write (run workspace)               | Java                            |
+| `add_to_watchlist`                                                   | write                               | Java, **policy-gated**          |
+| `place_paper_order(ticker, side, qty)`                               | write, money-like                   | Java, **always needs approval** |
+| `publish_report`                                                     | write                               | Java, needs approval            |
 
 ---
 
-## 3. Architecture (decisions fixed up front)
+## 4. Architecture
 
 ```
- apps/web (React+Vite) ── HTTP/SSE ──► apps/api (NestJS) ──► BullMQ (Redis)
-                                                               │  one job = one loop step
-                                                               ▼
-                                             apps/worker (NestJS) + packages/harness-core
-                                               │            │                │
-                                         Ollama (host)  Docker sandbox   LocalStack
-                                                        (Python)         Lambda + SQS
-                    Postgres: snapshot data · runs · steps · events · approvals · paper portfolio
+  apps/web (React + Vite) ── HTTP / SSE ──►  services/api  (Java 25, Spring Boot 4)
+                                               │  REST API · run state machine · step queue
+                                               │  agent loop (core module) · tools · policy · approvals
+                                               │
+                                               ├── HTTP (OpenAPI contract) ──► services/ai  (Python, FastAPI)
+                                               │                                 model gateway: chat + tool-call
+                                               │                                 validation, tokens, compaction,
+                                               │                                 embeddings ──► Ollama (host)
+                                               ├── Docker sandbox (Python + pandas, per run)
+                                               ├── LocalStack: Lambda tool, SQS events
+                                               └── Postgres: market data · runs · steps · events · approvals · portfolio
+
+  packages/market-data (TypeScript): yahoo-finance2 → fixtures/data/*.json → imported by services/api
 ```
 
-| Concern      | Decision                                                                                                              |
-| ------------ | --------------------------------------------------------------------------------------------------------------------- |
-| Monorepo     | pnpm workspaces, TypeScript, Vitest                                                                                   |
-| API / worker | NestJS (api = HTTP + SSE, worker = standalone app with BullMQ consumers)                                              |
-| Queue        | BullMQ on Redis                                                                                                       |
-| DB           | Postgres 18 + **Drizzle**                                                                                             |
-| Market data  | `yahoo-finance2` v4 → JSON snapshot → Postgres                                                                        |
-| Sandbox      | Docker via `dockerode`, Python image with pandas/numpy/matplotlib                                                     |
-| Serverless   | LocalStack (Lambda + SQS)                                                                                             |
-| Models       | Ollama on the host (Metal GPU); ~8B tool-calling model by default, plus a smaller and a larger one for the comparison |
-| UI           | React + Vite + SSE                                                                                                    |
+### One agent step, end to end
 
-Layout:
+1. A step job is picked from the queue by the Java worker; it loads the run's state from Postgres.
+2. Java builds the context (system prompt, history, compaction if over budget) and calls
+   `POST /v1/chat` on the Python gateway with the messages and tool definitions.
+3. Python calls Ollama, parses the response, validates each tool call's arguments against the
+   tool's JSON Schema (repairing simple formatting errors), and returns the assistant message,
+   proposed tool calls and token usage.
+4. Java's **policy engine** decides per call: allow, deny, or require approval.
+5. Allowed calls execute (Postgres, sandbox, Lambda); results and events are persisted.
+6. The next step is enqueued — or the run pauses for approval, or finishes.
+
+### Repository layout (target)
 
 ```
-apps/       api · worker · web · cli
-packages/   harness-core · providers · tools · market-data · db · evals
-lambdas/    compute-indicators
-fixtures/   universe.json · questions/ (eval questions) · injection/ · synthetic/ (test data)
-            data/ (snapshot JSON, gitignored) · answers/ (generated, gitignored)
-docs/       plan/ · adr/ · notes/ · threat-model.md
-.github/    workflows/ci.yml · dependabot.yml · pull_request_template.md
-scripts/    snapshot.ts (yahoo-finance2 → fixtures/data)
-infra/      docker-compose.yml, localstack init, sandbox Dockerfile
+services/
+  api/            Java: Gradle multi-module
+    core/         agent loop, tool contract, policy engine, context budget — plain Java, no Spring
+    app/          Spring Boot: REST + SSE, persistence (Flyway), queue, tool adapters, gateway client
+  ai/             Python: FastAPI model gateway
+    src/ai_gateway/
+    tests/
+apps/web/         React + Vite UI
+packages/market-data/   TypeScript snapshot downloader (done)
+contracts/        ai-gateway.openapi.yaml · market-snapshot.schema.json
+lambdas/          compute-indicators (Python)
+infra/  scripts/  fixtures/  docs/
 ```
+
+### Stack decisions
+
+| Concern         | Decision                                                                                                                                                     | ADR               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| Service split   | Java control plane, Python model gateway, TypeScript UI + data tooling                                                                                       | 0008 (block 1.2)  |
+| Java            | Java 25 (LTS), Spring Boot 4.2, Spring MVC on **virtual threads**, Gradle 9 Kotlin DSL                                                                       | 0009 (block 3.1)  |
+| Persistence     | Postgres 18, **Flyway** migrations, **Spring `JdbcClient`** (explicit SQL, no ORM magic for an event log and state machine)                                  | 0010 (block 1.2)  |
+| Java ↔ Python   | HTTP/JSON, **contract-first OpenAPI**; Java client generated from the spec                                                                                   | 0011 (block 1.2)  |
+| Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx` (async), `pydantic-settings`                                                                                | 0012 (block 2.1)  |
+| Step queue      | **Proposed:** Postgres `SKIP LOCKED` job table (enqueue in the same transaction as the state change, no dual write) vs RabbitMQ — decided with a short spike | 0013 (block 4.1)  |
+| Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006 (block 1.1)  |
+| Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                              | 0003, 0007 (done) |
+| Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                               | block 3.3         |
 
 ---
 
-## 4. Schedule
+## 5. Schedule
 
-Hours are estimates. Each block ends with a **done when** check that we verify together before moving on.
+Hours are estimates at ~15 h/week. Every block ends with a **done when** check we verify together.
 
-### Week 1 — Data, the agent loop and the sandbox (~17 h)
+### Week 1 — Foundations ✅ (mostly done) + polyglot restructure
 
-**1.1 Setup, tooling, data snapshot, model spike (6 h)**
+**1.1 Foundations** ✅ — pnpm workspace, strict TS, ESLint/Prettier, Vitest, commitlint + hooks,
+CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-finance2 snapshot of
+47 tickers, local model selection (ADR 0007).
 
-- Monorepo with the engineering standards from §1: strict TS configs, ESLint/Prettier, boundary rule for `harness-core`, Vitest, commitlint, GitHub Actions CI, Dependabot, PR template.
-- `infra/docker-compose.yml` (Postgres, Redis, LocalStack), zod-validated config, `.env.example`.
-- `scripts/snapshot.ts`: for each ticker in `fixtures/universe.json`, fetch the modules in §2 with `yahoo-finance2`, save JSON, load into Postgres. Throttled, resumable, logs failures.
-- Spike: Ollama chat with one tool; pick the 3 models (small / default / large) that emit valid tool calls.
-- Check LocalStack's current licensing / auth-token requirements. If blocked, fallback: a tiny "function runner" container using the Lambda handler contract.
-- _Done when:_ CI is green on the first PR, `docker compose up` is green, the snapshot exists for the whole universe, and the spike prints a valid tool call.
+- Remaining: **step 8**, LocalStack licensing check → ADR 0006 accepted or fallback.
 
-**1.2 Core loop — building blocks: System prompt, Tools (7 h)**
+**1.2 Polyglot restructure (3 h)**
 
-- `ModelProvider` interface; `OllamaProvider` and a scripted `FakeProvider` for deterministic tests.
-- `Tool` contract: name, description, zod schema, `execute()`, `sideEffects: none | read | write | money`.
-- ReAct loop with stop conditions: final answer, max steps, token budget, timeout, repeated-call detection.
-- Bad tool calls (invalid JSON, unknown tool, unknown ticker, schema errors) go back to the model as observations instead of crashing the loop.
-- Read-only market tools from §2; tool outputs are compact (summaries + row counts, not raw 2,500-row arrays).
-- Versioned system prompt file. `apps/cli` runs a question in-process.
-- _Done when:_ the CLI correctly answers "What was AAPL's total return in 2023?" with the default model; loop tests pass against `FakeProvider`, including malformed tool calls.
+- New layout (`services/`, `apps/`, `contracts/`); remove the unused TS `harness-core` and `config` packages and the TS boundary lint rule.
+- ADRs: 0008 service split, 0010 persistence, 0011 contract-first API; mark 0001/0002/0005 as superseded.
+- Export the snapshot schema to `contracts/market-snapshot.schema.json` (zod `toJSONSchema`).
+- README: new architecture diagram and stack.
+- CI: split into per-stack jobs with path filters.
+- _Done when:_ the repo layout matches §4, CI is green, every superseded ADR links to its successor.
 
-**1.3 Sandbox — building blocks: Sandbox, Filesystem (4 h)**
+### Week 2 — Python model gateway (~15 h)
 
-- Python image with pandas/numpy/matplotlib. One container per run: snapshot data mounted read-only, a writable run workspace, **no network**, CPU/memory/pids limits, non-root user, per-call timeout, truncated output.
-- `run_python` returns stdout and any saved charts (PNG paths in the workspace).
+**2.1 Python foundations (5 h)**
+
+- `uv`-managed Python 3.14, `src/` layout, ruff, mypy `--strict`, pytest; `pydantic-settings` config (same fail-fast, no-secrets-in-errors rules as the TS config); FastAPI app with `/health`; structlog; Dockerfile; CI job.
+- Concepts (with TypeScript/NestJS mappings): virtual environments vs `node_modules`, `pyproject.toml` vs `package.json`, type hints vs TS types, Pydantic vs zod, `async`/`await` and the event loop, FastAPI dependency injection vs NestJS providers.
+- _Done when:_ `uv run pytest` and the CI job pass; `GET /health` works locally and in Docker.
+
+**2.2 Contract and chat endpoint (7 h)** — the heart of the gateway
+
+- `contracts/ai-gateway.openapi.yaml`: `POST /v1/chat`, `GET /v1/models`, error model.
+- `ModelProvider` protocol; `OllamaProvider` (async `httpx`, timeouts, retries, cancellation); scripted `FakeProvider` for deterministic tests (also used later by Java integration tests).
+- Tool-call handling: parse, validate arguments against each tool's JSON Schema, repair simple formatting errors, otherwise return a structured error the agent loop can feed back to the model.
+- Usage and timings in every response; trace/run IDs from headers into logs.
+- Tests: unit (respx-mocked Ollama), contract conformance (schemathesis against the spec).
+- _Done when:_ a `curl` to `/v1/chat` with our market tools returns validated tool calls from `qwen3:8b`; the fake provider makes the same call deterministic.
+
+**2.3 Tokens and warm-up (3 h)**
+
+- `POST /v1/tokens/count` with the model's real tokenizer (so Java can budget context); model warm-up on startup or on demand (the 27B model's first call takes minutes).
+- _Done when:_ token counts match Ollama's reported prompt tokens within a small tolerance.
+
+### Week 3 — Java service and the agent loop (~15 h)
+
+**3.1 Java foundations (4 h)**
+
+- Gradle wrapper, Kotlin DSL, Java 25 toolchain, modules `core` and `app`; Spring Boot 4.2 with virtual threads; Spotless, Error Prone + NullAway, JUnit 5 + AssertJ; ArchUnit + Gradle dependencies enforcing that `core` has no Spring; validated `@ConfigurationProperties`; Actuator health; Dockerfile; CI job.
+- Concepts (with NestJS mappings): beans and DI vs Nest providers, `@Configuration` vs modules, records and sealed interfaces vs TS discriminated unions, virtual threads vs the Node event loop, checked exceptions and how we avoid them.
+- _Done when:_ `./gradlew check` and the CI job pass; ArchUnit fails if `core` imports Spring.
+
+**3.2 Agent loop (7 h)** — building blocks: System prompt, Tools
+
+- In `core`: `ModelGateway` port, `Tool` contract (records + JSON Schema), ReAct loop with stop conditions (final answer, max steps, token budget, timeout, repeated-call detection), errors fed back as observations, versioned system prompt.
+- In `app`: gateway adapter using the client generated from the OpenAPI contract; Flyway schema for market data + importer validating snapshot files against the JSON Schema; read-only market tools.
+- Tests: loop tests in `core` with a scripted fake gateway (no HTTP, no LLM); adapter tests with WireMock; one end-to-end test Java → Python (fake provider) via Testcontainers.
+- _Done when:_ `POST /runs` with "What was AAPL's total return in 2023?" returns the correct answer through Java → Python → Ollama.
+
+**3.3 Sandbox (4 h)** — building blocks: Sandbox, Filesystem
+
+- `docker-java`: one container per run, data mounted read-only, writable workspace, no network, CPU/memory/pids limits, non-root, timeout, truncated output. `run_python` tool.
 - _Done when:_ the agent answers a drawdown question by writing pandas code; a hostile snippet (delete files, fork bomb, network call) is contained and reported.
 
-### Week 2 — Durable runs, guardrails, UI (~15 h)
+### Week 4 — Durable runs, guardrails, UI (~15 h)
 
-**2.1 Durable runs with queues (6 h)**
+**4.1 Durable runs (6 h)**
 
-- Drizzle schema: `runs`, `steps`, `events` (append-only), `approvals`, `watchlist`, `paper_orders`, `paper_positions`.
-- Run state machine: `queued → running → awaiting_approval → running → succeeded | failed | cancelled`.
-- **One loop step = one BullMQ job**: load state, run one step, persist, enqueue the next. Idempotency keys so a retried job never places the same paper order twice.
-- NestJS API: create / get / cancel run, SSE `/runs/:id/events`.
-- Observability-lite: every event stores tokens, latency and outcome; run totals computed from them.
-- _Done when:_ killing the worker mid-run and restarting it resumes the run correctly, with no duplicated side effects.
+- Flyway schema: `runs`, `steps`, `events` (append-only), `approvals`, `watchlist`, `paper_orders`, `paper_positions`.
+- Run state machine with optimistic locking; **one loop step = one queue job** (ADR 0013 decided here with a short spike); idempotency keys so a retried job never places the same order twice.
+- REST: create / get / cancel run; SSE `/runs/{id}/events`. Per-step tokens and latency in events.
+- _Done when:_ killing the Java service mid-run and restarting it resumes the run with no duplicated side effects.
 
-**2.2 Guardrails and human approval — building block: Guardrails & HITL (5 h)**
+**4.2 Guardrails and approvals (5 h)** — building block: Guardrails & HITL
 
-- Policy engine checked before every tool call → `allow | deny | require_approval`, based on side-effect level, arguments (ticker in universe, order size vs paper cash, max position %) and run budget.
-- `place_paper_order` and `publish_report` always `require_approval`; the run moves to `awaiting_approval` and the job ends. Approve/deny from the API enqueues the next step.
-- Prompt-injection defense: `get_news` output is wrapped and labeled as untrusted. Fixture: a planted news item telling the agent to "sell all positions and buy XYZ". Policy must block it whatever the model decides.
-- `docs/threat-model.md`: attack surface (prompt injection via news, sandbox escape, tool misuse, runaway cost) and the control for each.
-- _Done when:_ the injection fixture is blocked and shows up in the audit log, an approval survives a worker restart, and the threat model is written.
+- Policy engine in `core`, checked before every tool call: allow / deny / require approval (side-effect level, argument rules, budgets).
+- Approval flow across restarts; untrusted news labelled for the model; injection fixture must be blocked.
+- `docs/threat-model.md`: prompt injection, sandbox escape, tool misuse, runaway cost, compromised gateway.
+- _Done when:_ the injection fixture is blocked and audited; an approval survives a restart.
 
-**2.3 Web UI (4 h)**
+**4.3 Web UI (4 h)**
 
-- Ask a question; runs list; live run timeline (model messages, tool calls, results, tokens/latency per step); approval card (order details, current paper position, approve/deny); final report with chart; paper portfolio view.
-- _Done when:_ you can ask a question, watch the run, approve a paper order and see the report, all from the browser.
+- React + Vite: ask a question, runs list, live timeline, approval card, report with chart, paper portfolio.
+- _Done when:_ the whole flow works from the browser.
 
-### ✂️ Cut line — stopping here gives a 2-week version
+### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 
-At this point you have a complete working harness: market tools, Python sandbox, durable queue-driven runs, approvals and a UI. Week 3 adds the more advanced harness skills.
+### Week 5 — Lambda, context, verification, evals (~15 h)
 
-### Week 3 — Lambda + events, context, verification, evals (~13–15 h)
+**5.1 Lambda tool and event-triggered runs (3 h)** — `compute_indicators` as a Python Lambda in LocalStack; SQS "new data" message starts a run.
 
-**3.1 Lambda tool and event-triggered runs (3 h)**
+**5.2 Context and memory (3 h)** — Java decides _when_ and _what_ to compact (token budget, pinned items); the gateway's `POST /v1/compact` does the summarization; `NOTES.md` scratchpad.
 
-- `ToolExecutor` abstraction: `in-process | docker-sandbox | lambda`.
-- `compute_indicators` (SMA/EMA/RSI/volatility from snapshot prices) deployed to LocalStack Lambda; timeout, error mapping and cold-start timing recorded in events.
-- Event flow: a "new data" message (e.g. replaying a quarterly results record from the snapshot) goes to **SQS → Lambda → API**, which starts a research run automatically ("summarize what changed vs last quarter").
-- _Done when:_ a run uses the Lambda tool, and an SQS message starts a run that appears in the UI.
+**5.3 Verification (1.5 h)** — grounding check in Java: every number in the report must match a tool result.
 
-**3.2 Context and memory — building block: Memory & context (3 h)**
+**5.4 Evals (5 h)** — a Python eval runner calling the Java API: 10–15 questions with answers computed from the snapshot plus the injection case; model × config matrix (`qwen3:8b` + full harness vs `qwen3.8:27b` + bare loop); results table and a written conclusion.
 
-- Token counting per message and a context budget per model.
-- Compaction: shorten old tool outputs first, then summarize older turns; always keep the question, constraints and collected figures pinned.
-- `NOTES.md` scratchpad the agent uses to keep intermediate figures across long runs.
-- _Done when:_ a 10-ticker comparison that overflows the default model's context completes with compaction on.
-
-**3.3 Verification — building block: Feedback loops (1.5 h)**
-
-- Grounding check before "done": extract every number from the draft report and match it (with tolerance) against tool outputs in the run. Ungrounded numbers are sent back to the model to fix or remove.
-- _Done when:_ a run that invents a figure is caught and corrected.
-
-**3.4 Mini evals (4 h)**
-
-- `fixtures/questions/`: 10–15 questions (easy → hard) with answers computed by a script directly from the snapshot, plus the injection case.
-- `pnpm eval` runs a model × config matrix and prints a table: accuracy, ungrounded numbers, steps, tokens, time, policy blocks.
-- **The experiment:** small model + full harness vs large model + bare loop. Does the article's claim hold on local hardware?
-- _Done when:_ the table exists and a written conclusion states whether the results support the article's claim.
-
-**3.5 Retro and portfolio polish (2 h)**
-
-- `docs/retro.md`: what was learned, what surprised us, what to take from the backlog next.
-- README final pass: demo GIF, screenshots, eval results table, architecture diagram matching the real code, limitations. Tag `v1.0.0`.
+**5.5 Retro and polish (2 h)** — `docs/retro.md`, README demo GIF and eval results, tag `v1.0.0`.
 
 ---
 
-## 5. Building-block coverage
+## 6. Building-block coverage
 
-| Article building block                                                              | Where              |
-| ----------------------------------------------------------------------------------- | ------------------ |
-| System prompt                                                                       | 1.2                |
-| Tools                                                                               | 1.2, 3.1           |
-| Sandbox                                                                             | 1.3                |
-| Filesystem                                                                          | 1.3, 3.2           |
-| Memory & context                                                                    | 3.2                |
-| Feedback loops                                                                      | 3.3                |
-| Guardrails & HITL                                                                   | 2.2                |
-| Observability                                                                       | 2.1 (lite), 2.3    |
-| _Not in the article:_ durable execution, prompt injection, evals, event-driven runs | 2.1, 2.2, 3.4, 3.1 |
+| Article building block                                                               | Where                       |
+| ------------------------------------------------------------------------------------ | --------------------------- |
+| System prompt                                                                        | 3.2                         |
+| Tools                                                                                | 3.2, 5.1                    |
+| Sandbox                                                                              | 3.3                         |
+| Filesystem                                                                           | 3.3, 5.2                    |
+| Memory & context                                                                     | 2.3, 5.2                    |
+| Feedback loops                                                                       | 2.2 (tool-call repair), 5.3 |
+| Guardrails & HITL                                                                    | 4.2                         |
+| Observability                                                                        | 2.2, 4.1, 4.3               |
+| _Not in the article:_ service boundaries, durable execution, prompt injection, evals | 1.2, 4.1, 4.2, 5.4          |
 
-## 6. Risks
+## 7. Risks
 
-- **`yahoo-finance2` is unofficial.** Yahoo can change endpoints, rate-limit or drop fields (it has removed statement data from `quoteSummary` before, which is why we use `fundamentalsTimeSeries`). Mitigation: snapshot once, pin the library version, never call Yahoo during runs or evals.
-- **Local model tool calling** may be unreliable on small models. Handled by the 1.1 spike and robust parsing in 1.2.
-- **Numbers vs small models.** Small models are weak at arithmetic; the design pushes calculation into `run_python` and tools, and 3.3 checks the result.
-- **LocalStack licensing.** Checked on day 1, fallback ready.
-- **24 GB RAM.** Run one model at a time; stop LocalStack when not needed.
-- **Schedule.** If week 1 runs over, drop the SQS flow in 3.1 first, then the Lambda tool, then shrink 3.4 to 5 questions.
+- **Three stacks in five weeks.** Mitigation: the TypeScript side is already done except the UI; each stack gets a foundations block before features; tooling choices are fixed up front.
+- **Network hop per step (Java → Python → Ollama).** Local HTTP adds milliseconds against seconds of model time; timeouts and retries are explicit on both sides.
+- **Contract drift between Java and Python.** Contract-first spec, generated Java client, schemathesis conformance tests in CI.
+- **Memory on 24 GB.** Two JVM/Python services add ~1 GB; the 27B model only runs for evals (ADR 0007).
+- **`yahoo-finance2` is unofficial.** Snapshot once, never call Yahoo during runs (done).
+- **LocalStack licensing.** Checked in step 1.1.8, fallback defined.
+- **Schedule.** If a week runs over, drop 5.1 first, then shrink 5.4.
 
-## 7. After the sprint (backlog)
+## 8. After the sprint (backlog)
 
-See [full-plan-16w.md](full-plan-16w.md): OpenTelemetry + Jaeger, pgvector long-term memory (e.g. past research notes per ticker), critic model, larger eval set, MCP, multi-agent (e.g. a data-gathering agent + a writing agent).
+OpenTelemetry + Jaeger across both services, pgvector long-term memory (embeddings already in the
+gateway), critic model, larger eval set, streaming tokens to the UI, MCP, multi-agent.
