@@ -180,7 +180,7 @@ infra/  scripts/  fixtures/  docs/
 | Java            | Java 25 (LTS), Spring Boot 4.2, Spring MVC on **virtual threads**, Gradle 9 Kotlin DSL                                                                       | 0012 (block 3.1)  |
 | Persistence     | Postgres 18, **Flyway** migrations, **Spring `JdbcClient`** (explicit SQL, no ORM magic for an event log and state machine)                                  | 0009              |
 | Java ↔ Python   | HTTP/JSON, **contract-first OpenAPI**; Java client generated from the spec                                                                                   | 0010              |
-| Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx` (async), `pydantic-settings`                                                                                | 0011 (block 2.1)  |
+| Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx2` (async), `pydantic-settings`                                                                               | 0011 (block 2.1)  |
 | Step queue      | **Proposed:** Postgres `SKIP LOCKED` job table (enqueue in the same transaction as the state change, no dual write) vs RabbitMQ — decided with a short spike | 0013 (block 4.1)  |
 | Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006              |
 | Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                              | 0003, 0007 (done) |
@@ -221,7 +221,7 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 **2.2 Contract and chat endpoint (7 h)** — the heart of the gateway
 
 - `contracts/ai-gateway.openapi.yaml`: `POST /v1/chat`, `GET /v1/models`, error model.
-- `ModelProvider` protocol; `OllamaProvider` (async `httpx`, timeouts, retries, cancellation); scripted `FakeProvider` for deterministic tests (also used later by Java integration tests).
+- `ModelProvider` protocol; `OllamaProvider` (async `httpx2`, timeouts, retries, cancellation); scripted `FakeProvider` for deterministic tests (also used later by Java integration tests).
 - Tool-call handling: parse, validate arguments against each tool's JSON Schema, repair simple formatting errors, otherwise return a structured error the agent loop can feed back to the model.
 - Usage and timings in every response; trace/run IDs from headers into logs.
 - Tests: unit (respx-mocked Ollama), contract conformance (schemathesis against the spec).

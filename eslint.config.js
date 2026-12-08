@@ -6,7 +6,8 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/coverage/**', 'fixtures/data/**', '.local/**'],
+    // ESLint (unlike Prettier) doesn't read .gitignore, so generated and vendored trees are listed here.
+    ignores: ['**/dist/**', '**/coverage/**', 'fixtures/data/**', '.local/**', '**/.venv/**'],
   },
 
   js.configs.recommended,

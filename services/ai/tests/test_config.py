@@ -3,19 +3,7 @@ import logging
 import pytest
 from pydantic import ValidationError
 
-from ai_gateway.config import ConfigError, Settings, load_settings
-
-
-@pytest.fixture(autouse=True)
-def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    """Start every test from an environment without our variables.
-
-    Otherwise a value exported in the developer's shell would change the results.
-    `monkeypatch` undoes every change after the test.
-    """
-    for name in Settings.model_fields:
-        monkeypatch.delenv(name.upper(), raising=False)
-    return monkeypatch
+from ai_gateway.config import ConfigError, load_settings
 
 
 def test_defaults_match_the_local_setup() -> None:
