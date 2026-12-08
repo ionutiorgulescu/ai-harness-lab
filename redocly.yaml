@@ -1,0 +1,9 @@
+# Contract linting (pnpm contracts:lint). Recommended rules, plus the stricter ones below.
+extends:
+  - recommended-strict
+rules:
+  # Off: GET /v1/models, /health and /ready take no input, so they have no client errors.
+  operation-4xx-response: off
+  no-invalid-media-type-examples: error
+  no-invalid-schema-examples: error
+  info-license-strict: error

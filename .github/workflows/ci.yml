@@ -61,6 +61,7 @@ jobs:
               - .nvmrc
               - tsconfig*.json
               - '*.config.{js,ts}'
+              - redocly.yaml
             java:
               - *workflow
               - *contracts
@@ -107,6 +108,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm contracts:lint # the OpenAPI contract (Redocly)
       # Includes the contract drift test: contracts/*.schema.json must match the zod source.
       - run: pnpm test:coverage
       - run: pnpm build

@@ -1,0 +1,548 @@
+openapi: 3.1.1
+info:
+  title: AI gateway
+  version: 1.0.0
+  summary: Stateless model gateway between the Java control plane and local models (Ollama).
+  description: |
+    The Java service calls this API on every agent step (ADR 0008). The gateway sends the
+    conversation to a model and returns the assistant's reply and **proposed** tool calls,
+    each validated against the tool's JSON Schema. It never executes a tool and never
+    authorizes an action.
+
+    This file is the source of truth for the API (ADR 0010). Rules:
+
+    - **Versioning.** Endpoints live under `/v1`. Within a version, changes are additive
+      only: new optional request fields, new response fields, new endpoints.
+      Clients must ignore response fields they don't know.
+    - **Requests are strict.** Unknown request fields are rejected, so a typo in a client
+      fails loudly instead of being ignored.
+    - **Naming.** JSON fields are `snake_case`, like Ollama's and OpenAI's APIs.
+    - **Errors** use RFC 9457 problem details (`application/problem+json`) with a stable
+      `type` per kind of failure.
+    - **A model mistake is not an HTTP error.** A tool call with invalid arguments is
+      returned in `200` responses under `invalid_tool_calls`, so the agent loop can show
+      the model its mistake and let it try again.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://127.0.0.1:8100
+    description: Local development
+
+# Deliberately no authentication: the gateway is an internal service, reachable only by the
+# Java service on localhost or a private Docker network (ADR 0008). It never executes tools,
+# so a caller can only spend model time. Revisit if it is ever exposed beyond that network.
+security: []
+
+tags:
+  - name: chat
+    description: Model calls
+  - name: models
+    description: Available models
+  - name: health
+    description: Liveness and readiness
+
+paths:
+  /v1/chat:
+    post:
+      operationId: chat
+      tags: [chat]
+      summary: Send a conversation to a model and get its next message
+      description: |
+        One model call, without streaming. The response contains the assistant's text,
+        its valid tool calls (arguments checked against each tool's `parameters` schema,
+        after simple repairs), and the tool calls that could not be made valid.
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
+        - $ref: '#/components/parameters/RunId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+      responses:
+        '200':
+          description: The model's next message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatResponse'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+        '502':
+          $ref: '#/components/responses/ModelError'
+        '503':
+          $ref: '#/components/responses/ModelUnavailable'
+        '504':
+          $ref: '#/components/responses/ModelTimeout'
+
+  /v1/models:
+    get:
+      operationId: listModels
+      tags: [models]
+      summary: List the models installed in Ollama
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: Installed models.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelList'
+        '503':
+          $ref: '#/components/responses/ModelUnavailable'
+
+  /health:
+    get:
+      operationId: health
+      tags: [health]
+      summary: Liveness — the process can serve HTTP
+      description: Never calls Ollama. Failing means "restart me".
+      responses:
+        '200':
+          description: The gateway is running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /ready:
+    get:
+      operationId: ready
+      tags: [health]
+      summary: Readiness — Ollama is reachable
+      description: Failing means "don't send me traffic yet"; the process itself is fine.
+      responses:
+        '200':
+          description: Ollama answered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/ModelUnavailable'
+
+components:
+  parameters:
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C Trace Context header. Its trace ID is added to every log line.
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+      example: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    RunId:
+      name: x-run-id
+      in: header
+      required: false
+      description: The agent run this call belongs to, for logs.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: '^[A-Za-z0-9_-]+$'
+
+  schemas:
+    # --- Request -----------------------------------------------------------------------
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [messages]
+      properties:
+        model:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Ollama model name. Defaults to the gateway's configured model.
+          examples: [qwen3:8b]
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Message'
+        tools:
+          type: array
+          maxItems: 64
+          description: Tools the model may call. Names must be unique.
+          items:
+            $ref: '#/components/schemas/ToolDefinition'
+        options:
+          $ref: '#/components/schemas/ChatOptions'
+
+    Message:
+      description: One conversation turn. The `role` decides which fields apply.
+      oneOf:
+        - $ref: '#/components/schemas/SystemMessage'
+        - $ref: '#/components/schemas/UserMessage'
+        - $ref: '#/components/schemas/AssistantMessage'
+        - $ref: '#/components/schemas/ToolMessage'
+      discriminator:
+        propertyName: role
+        mapping:
+          system: '#/components/schemas/SystemMessage'
+          user: '#/components/schemas/UserMessage'
+          assistant: '#/components/schemas/AssistantMessage'
+          tool: '#/components/schemas/ToolMessage'
+
+    SystemMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          const: system
+        content:
+          type: string
+          maxLength: 200000
+
+    UserMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          const: user
+        content:
+          type: string
+          maxLength: 200000
+
+    AssistantMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      description: An earlier model reply, sent back as history. Include its tool calls.
+      properties:
+        role:
+          const: assistant
+        content:
+          type: string
+          maxLength: 200000
+        tool_calls:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/ToolCall'
+
+    ToolMessage:
+      type: object
+      additionalProperties: false
+      required: [role, tool_call_id, content]
+      description: The result of executing a tool call, as text (usually JSON).
+      properties:
+        role:
+          const: tool
+        tool_call_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        content:
+          type: string
+          maxLength: 200000
+
+    ToolDefinition:
+      type: object
+      additionalProperties: false
+      required: [name, description, parameters]
+      properties:
+        name:
+          $ref: '#/components/schemas/ToolName'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        parameters:
+          type: object
+          description: |
+            JSON Schema (draft 2020-12) for the tool's arguments. Must describe an object.
+            The gateway rejects schemas that are not valid JSON Schema.
+          required: [type]
+          properties:
+            type:
+              const: object
+          additionalProperties: true # any other JSON Schema keyword
+          examples:
+            - type: object
+              properties:
+                symbol: { type: string }
+              required: [symbol]
+
+    ToolName:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+
+    ChatOptions:
+      type: object
+      additionalProperties: false
+      properties:
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 2
+        max_tokens:
+          type: integer
+          minimum: 1
+          maximum: 32768
+          description: Upper bound on generated tokens.
+        seed:
+          type: integer
+          description: Makes sampling repeatable for evals.
+        think:
+          type: boolean
+          default: false
+          description: Ask a reasoning model to think first; the thinking is returned separately.
+
+    # --- Response ----------------------------------------------------------------------
+    ChatResponse:
+      type: object
+      required: [model, message, invalid_tool_calls, finish_reason, usage, timings]
+      properties:
+        model:
+          type: string
+          description: The model that answered.
+        message:
+          $ref: '#/components/schemas/ReplyMessage'
+        invalid_tool_calls:
+          type: array
+          description: Tool calls whose arguments could not be made valid. Never executed.
+          items:
+            $ref: '#/components/schemas/InvalidToolCall'
+        finish_reason:
+          type: string
+          enum: [stop, tool_calls, length]
+          description: |
+            `tool_calls` when the reply contains any tool call (valid or invalid),
+            `length` when `max_tokens` cut the reply off, otherwise `stop`.
+        usage:
+          $ref: '#/components/schemas/Usage'
+        timings:
+          $ref: '#/components/schemas/Timings'
+
+    ReplyMessage:
+      type: object
+      required: [role, content, tool_calls]
+      properties:
+        role:
+          const: assistant
+        content:
+          type: string
+          description: The reply text; empty when the model only called tools.
+        thinking:
+          type: string
+          description: The model's reasoning, present only when `options.think` was true.
+        tool_calls:
+          type: array
+          description: Valid tool calls, ready for the policy engine to decide on.
+          items:
+            $ref: '#/components/schemas/ToolCall'
+
+    ToolCall:
+      type: object
+      additionalProperties: false
+      required: [id, name, arguments]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Unique within the reply; a tool result refers to it as `tool_call_id`.
+        name:
+          $ref: '#/components/schemas/ToolName'
+        arguments:
+          type: object
+          description: Arguments that match the tool's `parameters` schema.
+        repairs:
+          type: array
+          description: |
+            Fixes the gateway applied to make the arguments valid, for logs and evals.
+            Only lossless type conversions that the schema asks for (the text "5" to the
+            number 5, "true" to true); never changes to a value's meaning.
+          items:
+            type: string
+          examples:
+            - ['/limit: "5" → 5']
+
+    InvalidToolCall:
+      type: object
+      required: [id, name, raw_arguments, errors]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: As the model wrote it; may not be one of the offered tools.
+        raw_arguments:
+          description: The arguments exactly as the model produced them.
+        errors:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ValidationIssue'
+
+    ValidationIssue:
+      type: object
+      required: [path, message]
+      properties:
+        path:
+          type: string
+          description: JSON Pointer to the problem inside the arguments; empty for the whole call.
+          examples: [/symbol]
+        message:
+          type: string
+          examples: ["'symbol' is a required property"]
+
+    Usage:
+      type: object
+      required: [prompt_tokens, completion_tokens]
+      properties:
+        prompt_tokens:
+          type: integer
+          minimum: 0
+        completion_tokens:
+          type: integer
+          minimum: 0
+
+    Timings:
+      type: object
+      required: [total_ms, load_ms, prompt_ms, generation_ms]
+      description: Where the time went, in milliseconds (Ollama reports nanoseconds).
+      properties:
+        total_ms:
+          type: number
+          minimum: 0
+        load_ms:
+          type: number
+          minimum: 0
+          description: Loading the model into memory; large on the first call.
+        prompt_ms:
+          type: number
+          minimum: 0
+          description: Reading the prompt.
+        generation_ms:
+          type: number
+          minimum: 0
+          description: Generating the reply.
+
+    # --- Models and health -------------------------------------------------------------
+    ModelList:
+      type: object
+      required: [models]
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelInfo'
+
+    ModelInfo:
+      type: object
+      required: [name, size_bytes, capabilities]
+      properties:
+        name:
+          type: string
+          examples: [qwen3:8b]
+        size_bytes:
+          type: integer
+          minimum: 0
+        quantization:
+          type: string
+          examples: [Q4_K_M]
+        capabilities:
+          type: array
+          items:
+            type: string
+          examples: [[completion, tools, thinking]]
+
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          const: ok
+        version:
+          type: string
+
+    # --- Errors ------------------------------------------------------------------------
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Stable identifier for the kind of problem; clients branch on it.
+        title:
+          type: string
+          description: Short summary of the kind of problem; the same for every occurrence.
+        status:
+          type: integer
+        detail:
+          type: string
+          description: What went wrong this time. Never contains secrets or prompt text.
+        errors:
+          type: array
+          description: For `invalid-request`, one entry per invalid field.
+          items:
+            $ref: '#/components/schemas/ValidationIssue'
+
+  responses:
+    InvalidRequest:
+      description: The request body or headers don't match this contract.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: urn:ai-gateway:problem:invalid-request
+            title: Invalid request
+            status: 422
+            errors:
+              - path: /messages
+                message: should have at least 1 item
+    ModelNotFound:
+      description: The requested model is not installed in Ollama.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: urn:ai-gateway:problem:model-not-found
+            title: Model not found
+            status: 404
+            detail: "Model 'qwen9:1t' is not installed."
+    ModelError:
+      description: Ollama answered with an error or a response the gateway can't read.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: urn:ai-gateway:problem:model-error
+            title: Model error
+            status: 502
+    ModelUnavailable:
+      description: Ollama can't be reached. Retrying later may work.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: urn:ai-gateway:problem:model-unavailable
+            title: Model unavailable
+            status: 503
+    ModelTimeout:
+      description: The model didn't answer within the gateway's timeout.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: urn:ai-gateway:problem:model-timeout
+            title: Model timeout
+            status: 504
