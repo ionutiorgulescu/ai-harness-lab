@@ -1,8 +1,10 @@
 # AI Harness Lab
 
-> A local-first **AI agent harness** built from first principles in TypeScript — an equity-research agent for US stocks with durable queue-driven runs, a hardened code sandbox, policy-based guardrails, human approvals and evals.
+> A local-first **AI agent harness** built from first principles — an equity-research agent for US stocks. A **Java** service runs the agent loop, tools, guardrails and durable runs; a **Python** gateway talks to local models; a **TypeScript** UI shows runs and asks a human to approve actions.
 
 ![status](https://img.shields.io/badge/status-in%20progress-yellow)
+![java](https://img.shields.io/badge/java-25-ED8B00)
+![python](https://img.shields.io/badge/python-3.14-3776AB)
 ![node](https://img.shields.io/badge/node-%3E%3D24-339933)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
@@ -12,7 +14,7 @@
 
 Models are converging; what makes an agent reliable is increasingly the **harness** around the model — the tools, sandbox, memory, guardrails, verification and observability that turn reasoning into dependable work (`Agent = Model + Harness`).
 
-This repo builds that harness **without agent frameworks**, so every mechanism is explicit, tested and explained. It runs **entirely on a laptop**: local models via Ollama, AWS-style Lambda and SQS via LocalStack, queues via BullMQ.
+This repo builds that harness **without agent frameworks**, so every mechanism is explicit, tested and explained. It runs **entirely on a laptop**: local models via Ollama, AWS-style Lambda and SQS via LocalStack, everything else in Docker.
 
 The end goal is an experiment: **does a small model with a strong harness beat a larger model with a bare loop?**
 
@@ -29,54 +31,90 @@ You ask a research question about US stocks — _"Compare AAPL and MSFT operatin
 
 ```mermaid
 flowchart LR
-    web[Web UI<br/>React + Vite] -- HTTP / SSE --> api[API<br/>NestJS]
-    api -- enqueue --> q[(BullMQ<br/>Redis)]
-    q -- one job = one loop step --> worker[Worker<br/>NestJS]
-    worker --> core[harness-core<br/>loop · tools · policy · context]
-    core --> llm[Ollama<br/>local models]
-    core --> sandbox[Docker sandbox<br/>Python, no network]
-    core --> lambda[LocalStack<br/>Lambda + SQS]
-    worker --> db[(Postgres<br/>runs · events · approvals · portfolio)]
+    web[Web UI<br/>React + Vite] -- HTTP / SSE --> api
+
+    subgraph api[services/api · Java 25 · Spring Boot]
+        direction TB
+        core[core module<br/>agent loop · tool contract<br/>policy engine · context budget]
+        app[app module<br/>REST · step queue · tools<br/>approvals · persistence]
+        app --> core
+    end
+
+    api -- "POST /v1/chat<br/>(OpenAPI contract)" --> ai[services/ai · Python · FastAPI<br/>model gateway: chat · tool-call validation<br/>tokens · compaction]
+    ai --> llm[Ollama on the host<br/>qwen3:8b · qwen3.8:27b]
+
+    api --> db[(Postgres<br/>runs · events · approvals<br/>portfolio · market data)]
+    api --> sandbox[Docker sandbox<br/>Python + pandas, no network]
+    api --> ls[LocalStack<br/>Lambda + SQS]
+
+    md[packages/market-data<br/>TypeScript] -- "snapshot files<br/>(JSON Schema contract)" --> api
 ```
+
+One agent step: Java loads the run from Postgres and sends the conversation and tool definitions to the gateway. The gateway calls the model and returns **validated tool-call proposals**. Java's policy engine allows, denies or sends each one for human approval, executes the allowed calls, stores every event, and enqueues the next step.
 
 Key design choices (see [`docs/adr/`](docs/adr/)):
 
-- **Framework-free core.** `packages/harness-core` is plain TypeScript with no infrastructure imports; NestJS, BullMQ, Postgres and Docker are adapters around it. Enforced by lint rules.
-- **Durable, step-level execution.** Each reasoning step is a queue job, so runs survive crashes and can pause for human approval for as long as needed.
-- **Guardrails live in the harness, not the prompt.** A policy engine evaluates every tool call before it runs; untrusted text (e.g. news) can't trigger actions.
+- **The gateway proposes, Java decides.** The Python service is stateless and never executes a tool or authorizes an action; model output is treated as untrusted input ([ADR 0008](docs/adr/0008-service-split.md)).
+- **Framework-free core.** The agent loop lives in a Java module with no Spring dependency, enforced by Gradle module boundaries and ArchUnit tests.
+- **Durable, step-level execution.** Each reasoning step is a queue job over a state machine in Postgres, so runs survive crashes and can wait for approval as long as needed.
+- **Contracts between languages.** Java and Python agree on a hand-written OpenAPI spec; market-data files on a JSON Schema generated from the TypeScript source and guarded by a drift test ([ADR 0010](docs/adr/0010-contract-first-api.md)).
+- **Explicit SQL.** Flyway migrations and Spring `JdbcClient` instead of an ORM, because state transitions and the event log need visible, reviewable queries ([ADR 0009](docs/adr/0009-persistence-flyway-jdbcclient.md)).
 - **Reproducible data.** Market data is snapshotted once with [`yahoo-finance2`](https://github.com/gadicc/yahoo-finance2); runs and evals never hit the network.
 
 ## Harness building blocks
 
-| Building block    | Implementation                                                  | Status |
-| ----------------- | --------------------------------------------------------------- | ------ |
-| System prompt     | Versioned prompt templates                                      | ⬜     |
-| Tools             | Typed tool contract (zod), errors returned as observations      | ⬜     |
-| Sandbox           | Per-run Docker container: no network, resource limits, non-root | ⬜     |
-| Filesystem        | Run workspace + agent scratchpad                                | ⬜     |
-| Memory & context  | Token budgeting and compaction                                  | ⬜     |
-| Feedback loops    | Grounding check on every reported number                        | ⬜     |
-| Guardrails & HITL | Policy engine + approval queue + injection defenses             | ⬜     |
-| Observability     | Append-only event log, per-step tokens and latency              | ⬜     |
-| Evals             | Question set with computed answers, model × config matrix       | ⬜     |
+| Building block    | Implementation                                                                     | Status |
+| ----------------- | ---------------------------------------------------------------------------------- | ------ |
+| System prompt     | Versioned prompt templates                                                         | ⬜     |
+| Tools             | JSON Schema tool definitions; arguments validated by the gateway, run by Java      | ⬜     |
+| Sandbox           | Per-run Docker container: no network, resource limits, non-root                    | ⬜     |
+| Filesystem        | Run workspace + agent scratchpad                                                   | ⬜     |
+| Memory & context  | Token budgeting (real tokenizer counts from the gateway) and compaction            | ⬜     |
+| Feedback loops    | Grounding check on every reported number                                           | ⬜     |
+| Guardrails & HITL | Policy engine + approval queue + injection defenses                                | ⬜     |
+| Observability     | Append-only event log, per-step tokens and latency, trace IDs across both services | ⬜     |
+| Evals             | Question set with computed answers, model × configuration matrix                   | ⬜     |
 
 ## Tech stack
 
-TypeScript · Node 24 · pnpm workspaces · NestJS · BullMQ/Redis · Postgres + Drizzle · Docker (dockerode) · LocalStack · Ollama · React + Vite · Vitest · Testcontainers · GitHub Actions
+| Area               | Stack                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| API and agent loop | Java 25 · Spring Boot 4 (virtual threads) · Gradle · Flyway · JdbcClient · ArchUnit · JUnit 5 · Testcontainers |
+| Model gateway      | Python 3.14 · uv · FastAPI · Pydantic v2 · httpx · pytest · mypy (strict) · ruff · Schemathesis                |
+| UI and data        | TypeScript · Node 24 · pnpm · React + Vite · zod · Vitest                                                      |
+| Infrastructure     | Postgres 18 · Docker Compose · LocalStack · Ollama · GitHub Actions                                            |
+
+## Repository layout
+
+```
+services/api/          Java: core (agent loop, no Spring) + app (Spring Boot)    — week 3
+services/ai/           Python: FastAPI model gateway                             — week 2
+apps/web/              React UI for runs and approvals                           — week 4
+packages/market-data/  TypeScript: yahoo-finance2 snapshot downloader            ✅
+contracts/             market-snapshot.schema.json ✅ · ai-gateway.openapi.yaml  — week 2
+infra/                 Docker Compose: Postgres, Redis, LocalStack               ✅
+docs/                  plan, ADRs, notes
+```
 
 ## Getting started
 
-> 🚧 Setup instructions land with milestone `v0.1.0`.
->
-> LocalStack (Lambda + SQS) is optional and only used in the final week. It needs a free
-> LocalStack account: put your token in `.env` as `LOCALSTACK_AUTH_TOKEN`, then run
-> `pnpm infra:up:serverless`. See [ADR 0006](docs/adr/0006-localstack-for-serverless.md).
+Works today: infrastructure, the market-data snapshot and the contract tooling. The services are added week by week (see the [plan](docs/plan/sprint-plan.md)).
 
-Prerequisites: Node 24, pnpm 9, Docker, [Ollama](https://ollama.com).
+Prerequisites: Node 24 (pnpm comes through `corepack`), Docker and [Ollama](https://ollama.com). Java 25 and [uv](https://docs.astral.sh/uv/) will be needed once the services land.
+
+```bash
+corepack enable && pnpm install
+cp .env.example .env
+pnpm infra:up          # Postgres + Redis
+pnpm data:snapshot     # download the market-data snapshot (~20 MB, not committed)
+pnpm check && pnpm test
+```
+
+LocalStack (Lambda + SQS) is optional and only used in the final week. It needs a free LocalStack account: put your token in `.env` as `LOCALSTACK_AUTH_TOKEN`, then run `pnpm infra:up:serverless`. See [ADR 0006](docs/adr/0006-localstack-for-serverless.md).
 
 ## Roadmap
 
-- [ ] **v0.1.0** — Data snapshot, agent loop, Python sandbox
+- [ ] **v0.1.0** — Data snapshot, Python model gateway, Java agent loop and sandbox
 - [ ] **v0.2.0** — Durable runs, guardrails and approvals, web UI
 - [ ] **v1.0.0** — Lambda tools and event-triggered runs, context compaction, verification, evals
 

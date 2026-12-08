@@ -2,7 +2,7 @@
   "name": "ai-harness-lab",
   "version": "0.0.0",
   "private": true,
-  "description": "A local-first AI agent harness built from first principles in TypeScript.",
+  "description": "A local-first AI agent harness: Java control plane, Python model gateway, TypeScript UI and data tooling.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.25.1",
