@@ -35,6 +35,40 @@ export default tseslint.config(
     },
   },
 
+  // market-data layering: bin → snapshot → contract. The contract depends on nothing of ours.
+  {
+    files: ['packages/market-data/src/contract/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['../snapshot/*', '../bin/*', 'yahoo-finance2'],
+              message: 'contract/ is the stable data format: it must not depend on the downloader.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/market-data/src/snapshot/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['../bin/*'],
+              message: 'Entrypoints in bin/ depend on snapshot/, not the reverse.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Plain JS config files are not part of any tsconfig, so skip type-aware rules.
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { RawTickerData } from './normalize.js';
 import { runSnapshot } from './run.js';
-import { snapshotManifestSchema, tickerSnapshotSchema } from './schema.js';
+import { snapshotManifestSchema, tickerSnapshotSchema } from '../contract/schema.js';
 import type { MarketDataSource } from './source.js';
 
 const rawTicker = (close = 10): RawTickerData => ({

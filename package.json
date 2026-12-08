@@ -28,7 +28,8 @@
     "infra:reset": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless down --volumes",
     "infra:ps": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless ps",
     "infra:logs": "docker compose --project-directory . -f infra/docker-compose.yml --profile serverless logs -f",
-    "data:snapshot": "tsc --build packages/market-data && node --env-file-if-exists=.env packages/market-data/dist/snapshot/cli.js",
+    "data:snapshot": "tsc --build packages/market-data && node --env-file-if-exists=.env packages/market-data/dist/bin/snapshot.js",
+    "contracts:generate": "tsc --build packages/market-data && node packages/market-data/dist/bin/export-json-schema.js",
     "spike:tools": "node --env-file-if-exists=.env scripts/spikes/tool-calling.ts",
     "ollama:serve": "sh scripts/ollama-serve.sh"
   },

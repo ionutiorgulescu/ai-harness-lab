@@ -12,9 +12,9 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { runSnapshot, type SnapshotLogger } from './run.js';
-import { universeSchema } from './schema.js';
-import { YahooMarketDataSource } from './source.js';
+import { runSnapshot, type SnapshotLogger } from '../snapshot/run.js';
+import { universeSchema } from '../contract/schema.js';
+import { YahooMarketDataSource } from '../snapshot/source.js';
 
 const USAGE = `Usage: data:snapshot [--symbols AAPL,MSFT] [--force] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
                      [--universe fixtures/universe.json] [--out fixtures/data] [--throttle-ms 1000]`;

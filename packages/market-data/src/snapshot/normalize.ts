@@ -10,7 +10,7 @@ import {
   type Profile,
   type Quote,
   type TickerSnapshot,
-} from './schema.js';
+} from '../contract/schema.js';
 
 /**
  * Normalizers: Yahoo-shaped responses in, our snapshot schema out.

@@ -8,7 +8,7 @@ import {
   snapshotManifestSchema,
   tickerSnapshotSchema,
   type SnapshotManifest,
-} from './schema.js';
+} from '../contract/schema.js';
 import type { FetchRange, MarketDataSource } from './source.js';
 
 export interface SnapshotLogger {

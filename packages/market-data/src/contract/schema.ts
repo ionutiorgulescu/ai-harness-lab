@@ -12,6 +12,8 @@ import { z } from 'zod';
  * - Dates are ISO strings: `YYYY-MM-DD` for trading days and period ends,
  *   full ISO date-times for timestamps.
  * - Ratios are fractions (0.25 = 25%) unless the field says otherwise.
+ * - Objects are strict: unknown keys are rejected, not silently stripped, so a file
+ *   from a different schema version fails loudly (same rule as the exported JSON Schema).
  */
 
 export const SNAPSHOT_SCHEMA_VERSION = 1;
@@ -23,11 +25,11 @@ const nullableAmount = amount.nullable();
 
 // --- Universe (committed in fixtures/universe.json) -------------------------------
 
-export const universeSchema = z.object({
+export const universeSchema = z.strictObject({
   description: z.string(),
   tickers: z
     .array(
-      z.object({
+      z.strictObject({
         symbol: z.string().regex(/^[A-Z][A-Z0-9.-]{0,9}$/),
         type: z.enum(['equity', 'etf']),
       }),
@@ -38,7 +40,7 @@ export type Universe = z.infer<typeof universeSchema>;
 
 // --- Per-ticker snapshot -----------------------------------------------------------
 
-export const priceBarSchema = z.object({
+export const priceBarSchema = z.strictObject({
   date: tradingDate,
   open: amount,
   high: amount,
@@ -50,14 +52,14 @@ export const priceBarSchema = z.object({
 });
 export type PriceBar = z.infer<typeof priceBarSchema>;
 
-export const dividendSchema = z.object({ date: tradingDate, amount });
-export const splitSchema = z.object({
+export const dividendSchema = z.strictObject({ date: tradingDate, amount });
+export const splitSchema = z.strictObject({
   date: tradingDate,
   numerator: amount,
   denominator: amount,
 });
 
-export const profileSchema = z.object({
+export const profileSchema = z.strictObject({
   name: z.string(),
   quoteType: z.string(),
   exchange: z.string().nullable(),
@@ -71,7 +73,7 @@ export const profileSchema = z.object({
 });
 export type Profile = z.infer<typeof profileSchema>;
 
-export const keyStatsSchema = z.object({
+export const keyStatsSchema = z.strictObject({
   marketCap: nullableAmount,
   enterpriseValue: nullableAmount,
   trailingPE: nullableAmount,
@@ -102,7 +104,7 @@ export const keyStatsSchema = z.object({
 });
 export type KeyStats = z.infer<typeof keyStatsSchema>;
 
-export const quoteSchema = z.object({
+export const quoteSchema = z.strictObject({
   price: nullableAmount,
   previousClose: nullableAmount,
   currency: z.string().nullable(),
@@ -139,7 +141,7 @@ const financialLinesShape = Object.fromEntries(
   FINANCIAL_LINES.map((line) => [line, nullableAmount]),
 ) as Record<FinancialLine, typeof nullableAmount>;
 
-export const financialPeriodSchema = z.object({
+export const financialPeriodSchema = z.strictObject({
   periodEnd: tradingDate,
   periodType: z.enum(['annual', 'quarterly']),
   ...financialLinesShape,
@@ -150,7 +152,7 @@ export type FinancialPeriod = z.infer<typeof financialPeriodSchema>;
  * A news headline. **Untrusted input**: titles are third-party text and may contain
  * instructions aimed at the agent. Tools must label it as untrusted (block 2.2).
  */
-export const newsItemSchema = z.object({
+export const newsItemSchema = z.strictObject({
   id: z.string(),
   title: z.string(),
   publisher: z.string(),
@@ -160,21 +162,21 @@ export const newsItemSchema = z.object({
 });
 export type NewsItem = z.infer<typeof newsItemSchema>;
 
-export const tickerSnapshotSchema = z.object({
+export const tickerSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(SNAPSHOT_SCHEMA_VERSION),
   symbol: z.string(),
   fetchedAt: timestamp,
-  source: z.object({ library: z.literal('yahoo-finance2'), version: z.string() }),
+  source: z.strictObject({ library: z.literal('yahoo-finance2'), version: z.string() }),
   profile: profileSchema,
   keyStats: keyStatsSchema,
   quote: quoteSchema,
-  prices: z.object({
+  prices: z.strictObject({
     interval: z.literal('1d'),
     bars: z.array(priceBarSchema),
   }),
   dividends: z.array(dividendSchema),
   splits: z.array(splitSchema),
-  financials: z.object({
+  financials: z.strictObject({
     annual: z.array(financialPeriodSchema),
     quarterly: z.array(financialPeriodSchema),
   }),
@@ -185,13 +187,13 @@ export type TickerSnapshot = z.infer<typeof tickerSnapshotSchema>;
 // --- Snapshot manifest (fixtures/data/manifest.json) -------------------------------
 
 /** Describes the whole dataset: what was asked for, and what is on disk. */
-export const snapshotManifestSchema = z.object({
+export const snapshotManifestSchema = z.strictObject({
   schemaVersion: z.literal(SNAPSHOT_SCHEMA_VERSION),
   updatedAt: timestamp,
-  source: z.object({ library: z.string(), version: z.string() }),
-  range: z.object({ from: tradingDate, to: tradingDate.nullable() }),
+  source: z.strictObject({ library: z.string(), version: z.string() }),
+  range: z.strictObject({ from: tradingDate, to: tradingDate.nullable() }),
   tickers: z.array(
-    z.object({
+    z.strictObject({
       symbol: z.string(),
       /** fetched: downloaded in this run · cached: kept from an earlier run · failed: not on disk */
       status: z.enum(['fetched', 'cached', 'failed']),

@@ -4,3 +4,5 @@ pnpm-lock.yaml
 fixtures/data/
 fixtures/answers/
 .local/
+# Generated; a drift test compares the exact bytes (pnpm contracts:generate).
+contracts/*.schema.json

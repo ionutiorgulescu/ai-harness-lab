@@ -1,0 +1,977 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness-lab:market-snapshot:v1",
+  "title": "Market data snapshot",
+  "description": "Files written by `pnpm data:snapshot`. Missing values are null, never omitted; ratios are fractions unless a field says otherwise.",
+  "$comment": "Generated from packages/market-data/src/contract/schema.ts by `pnpm contracts:generate`. Do not edit.",
+  "$defs": {
+    "TickerSnapshot": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "fetchedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "library": {
+              "type": "string",
+              "const": "yahoo-finance2"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "library",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "profile": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "quoteType": {
+              "type": "string"
+            },
+            "exchange": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "currency": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sector": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "industry": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "country": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "employees": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "website": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "quoteType",
+            "exchange",
+            "currency",
+            "sector",
+            "industry",
+            "country",
+            "employees",
+            "website",
+            "summary"
+          ],
+          "additionalProperties": false
+        },
+        "keyStats": {
+          "type": "object",
+          "properties": {
+            "marketCap": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "enterpriseValue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "trailingPE": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "forwardPE": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "priceToBook": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "beta": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "dividendYield": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "trailingEps": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "forwardEps": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "profitMargin": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "operatingMargin": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "grossMargin": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "revenueGrowth": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "earningsGrowth": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "returnOnEquity": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "returnOnAssets": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "debtToEquityPct": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "currentRatio": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "totalRevenue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "totalCash": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "totalDebt": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "freeCashflow": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "sharesOutstanding": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "fiftyTwoWeekHigh": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "fiftyTwoWeekLow": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "nextEarningsDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "marketCap",
+            "enterpriseValue",
+            "trailingPE",
+            "forwardPE",
+            "priceToBook",
+            "beta",
+            "dividendYield",
+            "trailingEps",
+            "forwardEps",
+            "profitMargin",
+            "operatingMargin",
+            "grossMargin",
+            "revenueGrowth",
+            "earningsGrowth",
+            "returnOnEquity",
+            "returnOnAssets",
+            "debtToEquityPct",
+            "currentRatio",
+            "totalRevenue",
+            "totalCash",
+            "totalDebt",
+            "freeCashflow",
+            "sharesOutstanding",
+            "fiftyTwoWeekHigh",
+            "fiftyTwoWeekLow",
+            "nextEarningsDate"
+          ],
+          "additionalProperties": false
+        },
+        "quote": {
+          "type": "object",
+          "properties": {
+            "price": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "previousClose": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "currency": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "marketTime": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "price",
+            "previousClose",
+            "currency",
+            "marketTime"
+          ],
+          "additionalProperties": false
+        },
+        "prices": {
+          "type": "object",
+          "properties": {
+            "interval": {
+              "type": "string",
+              "const": "1d"
+            },
+            "bars": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "open": {
+                    "type": "number"
+                  },
+                  "high": {
+                    "type": "number"
+                  },
+                  "low": {
+                    "type": "number"
+                  },
+                  "close": {
+                    "type": "number"
+                  },
+                  "adjClose": {
+                    "type": "number"
+                  },
+                  "volume": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "date",
+                  "open",
+                  "high",
+                  "low",
+                  "close",
+                  "adjClose",
+                  "volume"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "interval",
+            "bars"
+          ],
+          "additionalProperties": false
+        },
+        "dividends": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "date",
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "splits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "numerator": {
+                "type": "number"
+              },
+              "denominator": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "date",
+              "numerator",
+              "denominator"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "financials": {
+          "type": "object",
+          "properties": {
+            "annual": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "periodEnd": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "periodType": {
+                    "type": "string",
+                    "enum": [
+                      "annual",
+                      "quarterly"
+                    ]
+                  },
+                  "totalRevenue": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "costOfRevenue": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "grossProfit": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "researchAndDevelopment": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "operatingIncome": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "ebitda": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "netIncome": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "dilutedEps": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "dilutedAverageShares": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "totalAssets": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "totalLiabilities": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "stockholdersEquity": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "totalDebt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "cashAndEquivalents": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "operatingCashFlow": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "capitalExpenditure": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "freeCashFlow": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "dividendsPaid": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "shareRepurchases": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "periodEnd",
+                  "periodType",
+                  "totalRevenue",
+                  "costOfRevenue",
+                  "grossProfit",
+                  "researchAndDevelopment",
+                  "operatingIncome",
+                  "ebitda",
+                  "netIncome",
+                  "dilutedEps",
+                  "dilutedAverageShares",
+                  "totalAssets",
+                  "totalLiabilities",
+                  "stockholdersEquity",
+                  "totalDebt",
+                  "cashAndEquivalents",
+                  "operatingCashFlow",
+                  "capitalExpenditure",
+                  "freeCashFlow",
+                  "dividendsPaid",
+                  "shareRepurchases"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "quarterly": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "periodEnd": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "periodType": {
+                    "type": "string",
+                    "enum": [
+                      "annual",
+                      "quarterly"
+                    ]
+                  },
+                  "totalRevenue": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "costOfRevenue": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "grossProfit": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "researchAndDevelopment": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "operatingIncome": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "ebitda": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "netIncome": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "dilutedEps": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "dilutedAverageShares": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "totalAssets": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "totalLiabilities": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "stockholdersEquity": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "totalDebt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "cashAndEquivalents": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "operatingCashFlow": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "capitalExpenditure": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "freeCashFlow": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "dividendsPaid": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "shareRepurchases": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "periodEnd",
+                  "periodType",
+                  "totalRevenue",
+                  "costOfRevenue",
+                  "grossProfit",
+                  "researchAndDevelopment",
+                  "operatingIncome",
+                  "ebitda",
+                  "netIncome",
+                  "dilutedEps",
+                  "dilutedAverageShares",
+                  "totalAssets",
+                  "totalLiabilities",
+                  "stockholdersEquity",
+                  "totalDebt",
+                  "cashAndEquivalents",
+                  "operatingCashFlow",
+                  "capitalExpenditure",
+                  "freeCashFlow",
+                  "dividendsPaid",
+                  "shareRepurchases"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "annual",
+            "quarterly"
+          ],
+          "additionalProperties": false
+        },
+        "news": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "publisher": {
+                "type": "string"
+              },
+              "publishedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "link": {
+                "type": "string"
+              },
+              "relatedTickers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "publisher",
+              "publishedAt",
+              "link",
+              "relatedTickers"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "symbol",
+        "fetchedAt",
+        "source",
+        "profile",
+        "keyStats",
+        "quote",
+        "prices",
+        "dividends",
+        "splits",
+        "financials",
+        "news"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotManifest": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "library": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "library",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "range": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "to": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "tickers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "fetched",
+                  "cached",
+                  "failed"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "symbol",
+              "status",
+              "error"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "updatedAt",
+        "source",
+        "range",
+        "tickers"
+      ],
+      "additionalProperties": false
+    },
+    "Universe": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "tickers": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9.-]{0,9}$"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "equity",
+                  "etf"
+                ]
+              }
+            },
+            "required": [
+              "symbol",
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "description",
+        "tickers"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

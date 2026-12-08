@@ -10,7 +10,7 @@ import {
   normalizeQuote,
   type RawTickerData,
 } from './normalize.js';
-import { tickerSnapshotSchema } from './schema.js';
+import { tickerSnapshotSchema } from '../contract/schema.js';
 
 /** Yahoo stamps daily bars at the US session open. */
 const session = (day: string) => new Date(`${day}T14:30:00.000Z`);
