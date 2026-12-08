@@ -1,0 +1,75 @@
+"""Runtime configuration, validated once at start-up.
+
+Same rules as every service in this repository:
+
+- The environment is the only source of configuration (12-factor). Loading the `.env`
+  file is the launcher's job (`uv run --env-file ../../.env ...`), so this module reads
+  `os.environ` and nothing else.
+- Validation fails fast and reports every problem at once, by variable name.
+- Error messages never contain the offending values, so a secret can't leak into logs.
+- The result is immutable.
+"""
+
+import logging
+from typing import Annotated, Literal
+
+from pydantic import Field, HttpUrl, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+Port = Annotated[int, Field(ge=1, le=65_535)]
+
+# The log levels used across the whole repository (pino names), mapped to Python's.
+LogLevel = Literal["fatal", "error", "warn", "info", "debug", "trace"]
+_PYTHON_LOG_LEVELS: dict[LogLevel, int] = {
+    "fatal": logging.CRITICAL,
+    "error": logging.ERROR,
+    "warn": logging.WARNING,
+    "info": logging.INFO,
+    "debug": logging.DEBUG,
+    "trace": logging.DEBUG,  # Python has no finer level than DEBUG
+}
+
+
+class Settings(BaseSettings):
+    """Each field is read from the environment variable of the same name, in capitals."""
+
+    model_config = SettingsConfigDict(
+        frozen=True,  # immutable after start-up
+        extra="ignore",  # the shared .env also holds other services' variables
+    )
+
+    log_level: LogLevel = "info"
+
+    ai_gateway_host: str = Field(default="127.0.0.1", min_length=1)
+    ai_gateway_port: Port = 8100
+
+    ollama_base_url: HttpUrl = HttpUrl("http://127.0.0.1:11434")
+    ollama_model: str = Field(default="qwen3:8b", min_length=1)
+    # Generous: the 27B eval model can take minutes on its first call (ADR 0007).
+    ollama_timeout_seconds: float = Field(default=300, gt=0)
+
+    @property
+    def python_log_level(self) -> int:
+        return _PYTHON_LOG_LEVELS[self.log_level]
+
+
+class ConfigError(Exception):
+    """Invalid configuration. The message names variables, never their values."""
+
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = problems
+        lines = "\n".join(f"  - {problem}" for problem in problems)
+        super().__init__(f"Invalid configuration:\n{lines}")
+
+
+def load_settings() -> Settings:
+    """Read and validate the environment. Raises ConfigError listing every problem."""
+    try:
+        return Settings()
+    except ValidationError as error:
+        # include_input=False drops the offending values from the details.
+        problems = [
+            f"{'.'.join(str(part) for part in detail['loc']).upper()}: {detail['msg']}"
+            for detail in error.errors(include_input=False, include_url=False)
+        ]
+        raise ConfigError(problems) from None  # `from None`: don't chain the raw error

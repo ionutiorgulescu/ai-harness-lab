@@ -7,7 +7,9 @@ license = "MIT"
 # The exact interpreter is pinned in .python-version; this is the supported range.
 requires-python = ">=3.14"
 classifiers = ["Private :: Do Not Upload"] # PyPI rejects uploads with this classifier
-dependencies = []
+dependencies = [
+    "pydantic-settings>=2.16.4",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
@@ -49,6 +51,7 @@ select = [
 strict = true
 warn_unreachable = true
 files = ["src", "tests"]
+plugins = ["pydantic.mypy"] # understands model fields, validators and constructors
 
 # --- pytest: test runner (Vitest) -------------------------------------------------------
 [tool.pytest]

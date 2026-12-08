@@ -6,4 +6,10 @@ See [ADR 0008](../../docs/adr/0008-service-split.md) for its role.
 ```bash
 cd services/ai
 uv sync          # create .venv and install the locked dependencies
+uv run pytest    # tests
+uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
+
+Configuration comes from environment variables, validated at start-up by
+[`config.py`](src/ai_gateway/config.py). The variables and their defaults are listed in the
+repository's [`.env.example`](../../.env.example).
