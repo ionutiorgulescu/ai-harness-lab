@@ -34,6 +34,8 @@ const envSchema = z.object({
   REDIS_PORT: port.default(6380),
 
   OLLAMA_BASE_URL: httpUrl.default('http://127.0.0.1:11434'),
+  /** Default model for agent runs (ADR 0007). Evals choose their own models. */
+  OLLAMA_MODEL: nonEmpty.default('qwen3:8b'),
 
   LOCALSTACK_ENDPOINT: httpUrl.default('http://127.0.0.1:4566'),
   AWS_REGION: nonEmpty.default('us-east-1'),
@@ -57,6 +59,7 @@ export const configSchema = envSchema.transform((env) => ({
   },
   ollama: {
     baseUrl: env.OLLAMA_BASE_URL,
+    model: env.OLLAMA_MODEL,
   },
   localstack: {
     endpoint: env.LOCALSTACK_ENDPOINT,

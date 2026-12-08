@@ -29,7 +29,7 @@ describe('loadConfig', () => {
         url: 'postgres://harness:harness@127.0.0.1:5433/harness',
       },
       redis: { host: '127.0.0.1', port: 6380 },
-      ollama: { baseUrl: 'http://127.0.0.1:11434' },
+      ollama: { baseUrl: 'http://127.0.0.1:11434', model: 'qwen3:8b' },
       localstack: { endpoint: 'http://127.0.0.1:4566', region: 'us-east-1', authToken: undefined },
     });
   });
@@ -40,12 +40,14 @@ describe('loadConfig', () => {
       POSTGRES_PORT: '6000',
       REDIS_PORT: '6001',
       OLLAMA_BASE_URL: 'http://ollama.local:11434/',
+      OLLAMA_MODEL: 'qwen3.8:27b',
     });
 
     expect(config.nodeEnv).toBe('test');
     expect(config.postgres.port).toBe(6000);
     expect(config.redis.port).toBe(6001);
     expect(config.ollama.baseUrl).toBe('http://ollama.local:11434');
+    expect(config.ollama.model).toBe('qwen3.8:27b');
   });
 
   it('treats empty strings as unset', () => {

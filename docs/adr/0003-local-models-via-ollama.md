@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
+- **Refined by:** [0007](0007-model-roles.md) (model roles and sizes)
 
 ## Context
 
