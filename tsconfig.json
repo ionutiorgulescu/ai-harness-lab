@@ -1,8 +1,4 @@
 {
   "files": [],
-  "references": [
-    { "path": "packages/config" },
-    { "path": "packages/harness-core" },
-    { "path": "packages/market-data" }
-  ]
+  "references": [{ "path": "packages/market-data" }]
 }
