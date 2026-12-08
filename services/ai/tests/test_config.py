@@ -66,6 +66,17 @@ def test_settings_are_immutable() -> None:
 
 
 @pytest.mark.parametrize(
+    ("log_format", "expected"), [("auto", None), ("json", True), ("console", False)]
+)
+def test_log_format_chooses_json_or_leaves_it_automatic(
+    clean_env: pytest.MonkeyPatch, log_format: str, expected: bool | None
+) -> None:
+    clean_env.setenv("LOG_FORMAT", log_format)
+
+    assert load_settings().log_as_json is expected
+
+
+@pytest.mark.parametrize(
     ("level", "expected"),
     [("fatal", logging.CRITICAL), ("warn", logging.WARNING), ("trace", logging.DEBUG)],
 )

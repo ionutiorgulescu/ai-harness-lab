@@ -1,0 +1,11 @@
+# Only what the Dockerfile copies needs to reach the build: keep the context small and
+# keep local environments and caches out of the image.
+.venv/
+**/__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+tests/
+Dockerfile
+.dockerignore

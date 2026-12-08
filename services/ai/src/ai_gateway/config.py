@@ -30,6 +30,11 @@ _PYTHON_LOG_LEVELS: dict[LogLevel, int] = {
 }
 
 
+# auto: readable in a terminal, JSON otherwise. Containers set it explicitly, because
+# `docker run -t` makes a terminal and would silently switch logs to plain text.
+LogFormat = Literal["auto", "json", "console"]
+
+
 class Settings(BaseSettings):
     """Each field is read from the environment variable of the same name, in capitals."""
 
@@ -39,6 +44,7 @@ class Settings(BaseSettings):
     )
 
     log_level: LogLevel = "info"
+    log_format: LogFormat = "auto"
 
     ai_gateway_host: str = Field(default="127.0.0.1", min_length=1)
     ai_gateway_port: Port = 8100
@@ -51,6 +57,11 @@ class Settings(BaseSettings):
     @property
     def python_log_level(self) -> int:
         return _PYTHON_LOG_LEVELS[self.log_level]
+
+    @property
+    def log_as_json(self) -> bool | None:
+        """True or False when set explicitly; None lets the logger decide ("auto")."""
+        return {"auto": None, "json": True, "console": False}[self.log_format]
 
 
 class ConfigError(Exception):

@@ -17,3 +17,15 @@ Configuration comes from environment variables, validated at start-up by
 repository's [`.env.example`](../../.env.example).
 
 Logs are human-readable in a terminal and one JSON object per line otherwise (Docker, CI).
+
+## Docker
+
+```bash
+docker build -t ai-gateway services/ai
+docker run --rm -p 127.0.0.1:8100:8100 \
+  -e OLLAMA_BASE_URL=http://host.docker.internal:11434 ai-gateway
+```
+
+The image runs as a non-root user, logs JSON (`LOG_FORMAT=json`), and has a health check on
+`/health`. Ollama runs on the host (ADR 0003), so the container reaches it through
+`host.docker.internal`.

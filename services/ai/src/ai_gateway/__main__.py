@@ -20,7 +20,7 @@ def main() -> int:
         print(error, file=sys.stderr)  # noqa: T201 - logging isn't configured yet
         return 1
 
-    configure_logging(settings.python_log_level)
+    configure_logging(settings.python_log_level, json=settings.log_as_json)
     uvicorn.run(
         create_app(settings),
         host=settings.ai_gateway_host,
