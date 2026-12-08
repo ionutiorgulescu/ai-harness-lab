@@ -18,6 +18,28 @@ updates:
       - dependency-name: typescript
         update-types: [version-update:semver-major]
 
+  # Python gateway: packages in services/ai/uv.lock.
+  - package-ecosystem: uv
+    directory: /services/ai
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  # Base images in services/ai/Dockerfile (pinned by digest; Dependabot updates tag and digest).
+  - package-ecosystem: docker
+    directory: /services/ai
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -18,8 +18,8 @@ concurrency:
 # a push to main runs everything, so main is always fully verified. Branch protection
 # requires only the final `ci-ok` job, which stays valid as stacks are added.
 #
-# The Java (services/api) and Python (services/ai) jobs are added with their code
-# in blocks 3.1 and 2.1; their path filters are already defined below.
+# The Java (services/api) and Lambda jobs are added with their code in blocks 3.1 and
+# 5.1; their path filters are already defined below.
 
 jobs:
   changes:
@@ -32,7 +32,8 @@ jobs:
     outputs:
       typescript: ${{ steps.filter.outputs.typescript }}
       java: ${{ steps.filter.outputs.java }}
-      python: ${{ steps.filter.outputs.python }}
+      ai: ${{ steps.filter.outputs.ai }}
+      lambdas: ${{ steps.filter.outputs.lambdas }}
       infra: ${{ steps.filter.outputs.infra }}
     steps:
       # Actions are pinned to commit SHAs (tags can be moved); Dependabot keeps them current.
@@ -64,10 +65,12 @@ jobs:
               - *workflow
               - *contracts
               - services/api/**
-            python:
+            ai:
               - *workflow
               - *contracts
               - services/ai/**
+            lambdas:
+              - *workflow
               - lambdas/**
             infra:
               - *workflow
@@ -107,6 +110,50 @@ jobs:
       # Includes the contract drift test: contracts/*.schema.json must match the zod source.
       - run: pnpm test:coverage
       - run: pnpm build
+
+  ai:
+    name: Python gateway — lint, types, import rules, tests
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.ai == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/ai
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installs uv; uv installs the Python version from services/ai/.python-version.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: 0.13.13
+          enable-cache: true
+          cache-dependency-glob: services/ai/uv.lock
+      - run: uv sync --locked # fails if uv.lock is out of date with pyproject.toml
+      - run: uv run ruff format --check .
+      - run: uv run ruff check --output-format=github . # annotates the PR diff
+      - run: uv run mypy
+      - run: uv run lint-imports
+      - run: uv run pytest
+
+  ai-image:
+    name: Python gateway — build image and smoke-test it
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.ai == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t ai-gateway:ci services/ai
+      - name: Start the container and wait until its health check passes
+        run: |
+          docker run -d --name ai-gateway ai-gateway:ci
+          for _ in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' ai-gateway)
+            [ "$status" = healthy ] && exit 0
+            sleep 1
+          done
+          docker logs ai-gateway
+          exit 1
 
   infra:
     name: Infrastructure — validate Compose file
@@ -154,7 +201,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [changes, format, typescript, infra, commitlint, secrets]
+    needs: [changes, format, typescript, ai, ai-image, infra, commitlint, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

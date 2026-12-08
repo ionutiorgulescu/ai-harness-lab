@@ -212,7 +212,7 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 
 ### Week 2 — Python model gateway (~15 h)
 
-**2.1 Python foundations (5 h)**
+**2.1 Python foundations (5 h)** ✅
 
 - `uv`-managed Python 3.14, `src/` layout, ruff, mypy `--strict`, pytest; `pydantic-settings` config (same fail-fast, no-secrets-in-errors rules as the TS config); FastAPI app with `/health`; structlog; Dockerfile; CI job.
 - Concepts (with TypeScript/NestJS mappings): virtual environments vs `node_modules`, `pyproject.toml` vs `package.json`, type hints vs TS types, Pydantic vs zod, `async`/`await` and the event loop, FastAPI dependency injection vs NestJS providers.
