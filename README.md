@@ -67,6 +67,10 @@ TypeScript · Node 24 · pnpm workspaces · NestJS · BullMQ/Redis · Postgres +
 ## Getting started
 
 > 🚧 Setup instructions land with milestone `v0.1.0`.
+>
+> LocalStack (Lambda + SQS) is optional and only used in the final week. It needs a free
+> LocalStack account: put your token in `.env` as `LOCALSTACK_AUTH_TOKEN`, then run
+> `pnpm infra:up:serverless`. See [ADR 0006](docs/adr/0006-localstack-for-serverless.md).
 
 Prerequisites: Node 24, pnpm 9, Docker, [Ollama](https://ollama.com).
 

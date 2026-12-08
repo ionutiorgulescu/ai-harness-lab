@@ -182,7 +182,7 @@ infra/  scripts/  fixtures/  docs/
 | Java ↔ Python   | HTTP/JSON, **contract-first OpenAPI**; Java client generated from the spec                                                                                   | 0011 (block 1.2)  |
 | Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx` (async), `pydantic-settings`                                                                                | 0012 (block 2.1)  |
 | Step queue      | **Proposed:** Postgres `SKIP LOCKED` job table (enqueue in the same transaction as the state change, no dual write) vs RabbitMQ — decided with a short spike | 0013 (block 4.1)  |
-| Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006 (block 1.1)  |
+| Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006              |
 | Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                              | 0003, 0007 (done) |
 | Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                               | block 3.3         |
 
@@ -198,7 +198,7 @@ Hours are estimates at ~15 h/week. Every block ends with a **done when** check w
 CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-finance2 snapshot of
 47 tickers, local model selection (ADR 0007).
 
-- Remaining: **step 8**, LocalStack licensing check → ADR 0006 accepted or fallback.
+- Step 8 done: LocalStack verified (Hobby plan, auth token in `.env`), ADR 0006 accepted.
 
 **1.2 Polyglot restructure (3 h)**
 
@@ -309,7 +309,7 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 - **Contract drift between Java and Python.** Contract-first spec, generated Java client, schemathesis conformance tests in CI.
 - **Memory on 24 GB.** Two JVM/Python services add ~1 GB; the 27B model only runs for evals (ADR 0007).
 - **`yahoo-finance2` is unofficial.** Snapshot once, never call Yahoo during runs (done).
-- **LocalStack licensing.** Checked in step 1.1.8, fallback defined.
+- **LocalStack licensing.** Resolved in step 1.1.8: free Hobby plan (non-commercial, needs an account token). If terms change, the open-source fallback in ADR 0006 applies.
 - **Schedule.** If a week runs over, drop 5.1 first, then shrink 5.4.
 
 ## 8. After the sprint (backlog)

@@ -48,7 +48,7 @@ services:
     image: localstack/localstack:2026.11
     profiles: [serverless] # opt-in: saves memory when not working on Lambda/SQS
     environment:
-      SERVICES: lambda,sqs
+      SERVICES: lambda,sqs,logs # logs = CloudWatch Logs, where Lambda print() output lands
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
     ports:
       - 127.0.0.1:${LOCALSTACK_PORT:-4566}:4566
@@ -57,7 +57,12 @@ services:
       # Lambda functions run in sibling containers started through the host's Docker daemon.
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
-      test: [CMD, curl, -fsS, http://localhost:4566/_localstack/health]
+      # The image ships no curl/wget; use the Python interpreter LocalStack itself runs on.
+      test:
+        - CMD
+        - /opt/code/localstack/.venv/bin/python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health', timeout=4)
       interval: 10s
       timeout: 5s
       retries: 12
