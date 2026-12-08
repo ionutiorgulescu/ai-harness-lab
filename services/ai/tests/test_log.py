@@ -17,6 +17,7 @@ def test_writes_one_json_object_per_line_with_utc_timestamp(json_logs: LogLines)
     assert line["logger"] == "ai_gateway.test"
     assert line["model"] == "qwen3:8b"
     assert line["tokens"] == 42
+    assert isinstance(line["timestamp"], str)
     assert datetime.fromisoformat(line["timestamp"]).utcoffset() is not None
 
 
@@ -37,6 +38,7 @@ def test_exceptions_are_logged_as_a_field(json_logs: LogLines) -> None:
         get_logger("ai_gateway.test").exception("failed")
 
     [line] = json_logs()
+    assert isinstance(line["exception"], str)
     assert "ValueError: boom" in line["exception"]
 
 

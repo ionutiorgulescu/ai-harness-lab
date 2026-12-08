@@ -2,11 +2,10 @@
 
 import json
 from collections.abc import Callable
-from typing import Any
 
-type LogLines = Callable[[], list[dict[str, Any]]]
+type LogLines = Callable[[], list[dict[str, object]]]
 """Returns every log entry written so far, parsed from JSON."""
 
 
-def parse_json_lines(text: str) -> list[dict[str, Any]]:
+def parse_json_lines(text: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in text.splitlines()]

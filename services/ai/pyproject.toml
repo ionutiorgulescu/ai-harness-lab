@@ -55,6 +55,7 @@ select = [
 # --- mypy: static type checking (tsc --strict) ------------------------------------------
 [tool.mypy]
 strict = true
+disallow_any_explicit = true  # no hand-written `Any` (like no-explicit-any); use `object`
 warn_unreachable = true
 files = ["src", "tests"]
 plugins = ["pydantic.mypy"] # understands model fields, validators and constructors
@@ -79,11 +80,13 @@ layers = [
     "ai_gateway.__main__",              # entrypoint
     "ai_gateway.app",                   # composition root: wires everything
     "ai_gateway.api",                   # HTTP layer
+    "ai_gateway.providers",             # talking to models
+    "ai_gateway.chat",                  # the conversation vocabulary
     "ai_gateway.config | ai_gateway.log", # app-wide, independent of each other
 ]
 
 [[tool.importlinter.contracts]]
 name = "Only the HTTP layer and the composition root know about the web framework"
 type = "forbidden"
-source_modules = ["ai_gateway.config", "ai_gateway.log"]
+source_modules = ["ai_gateway.providers", "ai_gateway.chat", "ai_gateway.config", "ai_gateway.log"]
 forbidden_modules = ["fastapi", "starlette", "uvicorn"]

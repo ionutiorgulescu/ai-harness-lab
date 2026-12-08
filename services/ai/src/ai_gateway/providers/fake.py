@@ -1,0 +1,70 @@
+"""A scripted ModelProvider: deterministic replies without a model.
+
+Used by the gateway's own tests, and later by the Java service's integration tests, which
+need a gateway that answers predictably.
+"""
+
+from collections import deque
+from collections.abc import Iterable, Sequence
+
+from ai_gateway.providers.base import (
+    ModelCall,
+    ModelInfo,
+    ModelReply,
+    ProposedToolCall,
+    Timings,
+    Usage,
+)
+
+
+class FakeProvider:
+    """Answers each chat call with the next scripted item, in order.
+
+    A scripted exception is raised instead of returned, to simulate failures. Every call is
+    recorded in `calls`, so tests can check what was sent.
+    """
+
+    def __init__(
+        self,
+        script: Iterable[ModelReply | Exception] = (),
+        models: Sequence[ModelInfo] = (),
+    ) -> None:
+        self._script = deque(script)
+        self._models = list(models)
+        self.calls: list[ModelCall] = []
+
+    async def chat(self, call: ModelCall) -> ModelReply:
+        self.calls.append(call)
+        if not self._script:
+            raise LookupError(f"FakeProvider has no scripted reply left (call {len(self.calls)})")
+        item = self._script.popleft()
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    async def list_models(self) -> list[ModelInfo]:
+        return list(self._models)
+
+    async def check_ready(self) -> None:
+        return None
+
+
+def scripted_reply(
+    content: str = "",
+    tool_calls: Iterable[tuple[str, object]] = (),
+    *,
+    model: str = "fake-model",
+) -> ModelReply:
+    """Build a reply with neutral defaults. Tool calls are (name, arguments) pairs."""
+    return ModelReply(
+        model=model,
+        content=content,
+        thinking=None,
+        tool_calls=tuple(
+            ProposedToolCall(id=f"call_{index}", name=name, arguments=arguments)
+            for index, (name, arguments) in enumerate(tool_calls)
+        ),
+        stopped_by="end",
+        usage=Usage(prompt_tokens=0, completion_tokens=0),
+        timings=Timings(total_ms=0, load_ms=0, prompt_ms=0, generation_ms=0),
+    )

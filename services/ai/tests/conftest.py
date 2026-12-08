@@ -27,6 +27,12 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
 
 
 @pytest.fixture
+def anyio_backend() -> str:
+    """Run `@pytest.mark.anyio` tests on asyncio (anyio's pytest plugin ships with FastAPI)."""
+    return "asyncio"
+
+
+@pytest.fixture
 def settings() -> Settings:
     return Settings()
 
