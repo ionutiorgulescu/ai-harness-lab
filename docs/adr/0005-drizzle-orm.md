@@ -1,7 +1,9 @@
 # 0005. Drizzle for persistence
 
-- **Status:** Accepted
+- **Status:** Superseded by [0009](0009-persistence-flyway-jdbcclient.md) on 2026-12-08
 - **Date:** 2026-12-02
+
+> **Superseded.** Persistence moved to the Java service: Flyway migrations and Spring `JdbcClient`. Kept as a record of the original design.
 
 ## Context
 

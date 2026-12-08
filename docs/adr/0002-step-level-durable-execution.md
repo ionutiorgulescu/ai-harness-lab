@@ -1,7 +1,9 @@
 # 0002. One loop step per queue job
 
-- **Status:** Accepted
+- **Status:** Superseded by [0008](0008-service-split.md) on 2026-12-08
 - **Date:** 2026-12-02
+
+> **Superseded.** Step-level durable execution carries over to the Java service unchanged; BullMQ does not. The queue transport is decided in ADR 0013. Kept as a record of the original design.
 
 ## Context
 

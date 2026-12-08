@@ -30,7 +30,7 @@ What moves where:
 - The TypeScript `harness-core` and `config` packages (empty / unused by the new design) are
   removed. Their principles carry over: a framework-free core module and fail-fast validated
   config now exist in Java and Python.
-- ADRs 0001 (TS core), 0002 (BullMQ) and 0005 (Drizzle) are superseded by new ADRs (block 1.2).
+- ADRs 0001 (TS core), 0002 (BullMQ) and 0005 (Drizzle) are superseded by ADRs 0008 and 0009 (block 1.2).
   The decisions behind them — framework-free core, one step per queue job — still stand.
 
 ### Sprint simplifications vs the 16-week backlog (unchanged)
@@ -176,11 +176,11 @@ infra/  scripts/  fixtures/  docs/
 
 | Concern         | Decision                                                                                                                                                     | ADR               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
-| Service split   | Java control plane, Python model gateway, TypeScript UI + data tooling                                                                                       | 0008 (block 1.2)  |
-| Java            | Java 25 (LTS), Spring Boot 4.2, Spring MVC on **virtual threads**, Gradle 9 Kotlin DSL                                                                       | 0009 (block 3.1)  |
-| Persistence     | Postgres 18, **Flyway** migrations, **Spring `JdbcClient`** (explicit SQL, no ORM magic for an event log and state machine)                                  | 0010 (block 1.2)  |
-| Java ↔ Python   | HTTP/JSON, **contract-first OpenAPI**; Java client generated from the spec                                                                                   | 0011 (block 1.2)  |
-| Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx` (async), `pydantic-settings`                                                                                | 0012 (block 2.1)  |
+| Service split   | Java control plane, Python model gateway, TypeScript UI + data tooling                                                                                       | 0008              |
+| Java            | Java 25 (LTS), Spring Boot 4.2, Spring MVC on **virtual threads**, Gradle 9 Kotlin DSL                                                                       | 0012 (block 3.1)  |
+| Persistence     | Postgres 18, **Flyway** migrations, **Spring `JdbcClient`** (explicit SQL, no ORM magic for an event log and state machine)                                  | 0009              |
+| Java ↔ Python   | HTTP/JSON, **contract-first OpenAPI**; Java client generated from the spec                                                                                   | 0010              |
+| Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx` (async), `pydantic-settings`                                                                                | 0011 (block 2.1)  |
 | Step queue      | **Proposed:** Postgres `SKIP LOCKED` job table (enqueue in the same transaction as the state change, no dual write) vs RabbitMQ — decided with a short spike | 0013 (block 4.1)  |
 | Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006              |
 | Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                              | 0003, 0007 (done) |
@@ -203,7 +203,7 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 **1.2 Polyglot restructure (3 h)**
 
 - New layout (`services/`, `apps/`, `contracts/`); remove the unused TS `harness-core` and `config` packages and the TS boundary lint rule.
-- ADRs: 0008 service split, 0010 persistence, 0011 contract-first API; mark 0001/0002/0005 as superseded.
+- ADRs: 0008 service split, 0009 persistence, 0010 contract-first API; mark 0001/0002/0005 as superseded.
 - Export the snapshot schema to `contracts/market-snapshot.schema.json` (zod `toJSONSchema`).
 - README: new architecture diagram and stack.
 - CI: split into per-stack jobs with path filters.

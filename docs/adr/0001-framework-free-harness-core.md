@@ -1,7 +1,9 @@
 # 0001. Framework-free harness core
 
-- **Status:** Accepted
+- **Status:** Superseded by [0008](0008-service-split.md) on 2026-12-08
 - **Date:** 2026-12-02
+
+> **Superseded.** The agent loop moved to Java. The principle survives: the Java `core` module has no Spring dependency, enforced by Gradle and ArchUnit. Kept as a record of the original design.
 
 ## Context
 
