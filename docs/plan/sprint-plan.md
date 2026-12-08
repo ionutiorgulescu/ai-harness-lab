@@ -192,7 +192,7 @@ infra/  scripts/  fixtures/  docs/
 
 Hours are estimates at ~15 h/week. Every block ends with a **done when** check we verify together.
 
-### Week 1 — Foundations ✅ (mostly done) + polyglot restructure
+### Week 1 — Foundations + polyglot restructure ✅
 
 **1.1 Foundations** ✅ — pnpm workspace, strict TS, ESLint/Prettier, Vitest, commitlint + hooks,
 CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-finance2 snapshot of
@@ -200,13 +200,14 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 
 - Step 8 done: LocalStack verified (Hobby plan, auth token in `.env`), ADR 0006 accepted.
 
-**1.2 Polyglot restructure (3 h)**
+**1.2 Polyglot restructure (3 h)** ✅
 
 - New layout (`services/`, `apps/`, `contracts/`); remove the unused TS `harness-core` and `config` packages and the TS boundary lint rule.
 - ADRs: 0008 service split, 0009 persistence, 0010 contract-first API; mark 0001/0002/0005 as superseded.
 - Export the snapshot schema to `contracts/market-snapshot.schema.json` (zod `toJSONSchema`).
 - README: new architecture diagram and stack.
 - CI: split into per-stack jobs with path filters.
+- Done: also grouped `market-data` into `contract/`, `snapshot/` and `bin/` with a lint-enforced dependency direction; CI not yet run on GitHub (no remote yet).
 - _Done when:_ the repo layout matches §4, CI is green, every superseded ADR links to its successor.
 
 ### Week 2 — Python model gateway (~15 h)

@@ -14,28 +14,110 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# One workflow, one job per stack. A pull request runs only the stacks it touches;
+# a push to main runs everything, so main is always fully verified. Branch protection
+# requires only the final `ci-ok` job, which stays valid as stacks are added.
+#
+# The Java (services/api) and Python (services/ai) jobs are added with their code
+# in blocks 3.1 and 2.1; their path filters are already defined below.
+
 jobs:
-  check:
-    name: Typecheck, lint, test, build
+  changes:
+    name: Detect changed stacks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # lets the filter list PR files through the API
+    outputs:
+      typescript: ${{ steps.filter.outputs.typescript }}
+      java: ${{ steps.filter.outputs.java }}
+      python: ${{ steps.filter.outputs.python }}
+      infra: ${{ steps.filter.outputs.infra }}
     steps:
       # Actions are pinned to commit SHAs (tags can be moved); Dependabot keeps them current.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (reads packageManager)
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          # Shared inputs (contracts, CI itself) trigger every stack that depends on them.
+          filters: |
+            workflow: &workflow
+              - .github/workflows/ci.yml
+            contracts: &contracts
+              - contracts/**
+            typescript:
+              - *workflow
+              - *contracts
+              - packages/**
+              - apps/**
+              - scripts/**
+              - fixtures/universe.json
+              - package.json
+              - pnpm-lock.yaml
+              - pnpm-workspace.yaml
+              - .nvmrc
+              - tsconfig*.json
+              - '*.config.{js,ts}'
+            java:
+              - *workflow
+              - *contracts
+              - services/api/**
+            python:
+              - *workflow
+              - *contracts
+              - services/ai/**
+              - lambdas/**
+            infra:
+              - *workflow
+              - infra/**
 
+  # Prettier covers Markdown, YAML and JSON as well as code, so it runs on every change.
+  format:
+    name: Formatting
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (reads packageManager)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
 
+  typescript:
+    name: TypeScript — typecheck, lint, test, build
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.typescript == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm format:check
+      # Includes the contract drift test: contracts/*.schema.json must match the zod source.
       - run: pnpm test:coverage
       - run: pnpm build
+
+  infra:
+    name: Infrastructure — validate Compose file
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Parses and resolves the file (all profiles) without starting anything.
+      - run: docker compose --project-directory . -f infra/docker-compose.yml --profile serverless config --quiet
 
   commitlint:
     name: Conventional commits
@@ -46,14 +128,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-
       - run: pnpm install --frozen-lockfile
       - name: Lint every commit in the PR
         run: pnpm exec commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
@@ -66,7 +145,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The single required check. A skipped job (stack not touched) counts as fine;
+  # a failed or cancelled one fails the gate.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [changes, format, typescript, infra, commitlint, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail if any required job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "All jobs passed or were not needed."
