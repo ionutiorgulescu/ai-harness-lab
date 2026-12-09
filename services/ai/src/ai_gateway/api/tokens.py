@@ -6,18 +6,11 @@ compact a conversation, before /v1/chat would refuse it.
 """
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
-from ai_gateway.api.chat import ChatRequest
 from ai_gateway.api.dependencies import ProviderDep, SettingsDep
+from ai_gateway.api.schemas import ChatRequest, TokenCount
 
 router = APIRouter(prefix="/v1", tags=["tokens"])
-
-
-class TokenCount(BaseModel):
-    model: str
-    prompt_tokens: int
-    context_window: int  # prompt plus reply must fit in it
 
 
 @router.post("/tokens/count")

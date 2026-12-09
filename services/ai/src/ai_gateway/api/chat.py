@@ -3,59 +3,17 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ai_gateway.api.dependencies import ProviderDep, SettingsDep
-from ai_gateway.chat.messages import ChatOptions, Message, NotNull, ToolCall, ToolDefinition
+from ai_gateway.api.schemas import ChatRequest, ChatResponse, ReplyMessage
 from ai_gateway.context_guard import fit_to_context
 from ai_gateway.log import get_logger
-from ai_gateway.providers.base import ModelCall, ModelReply, Timings, Usage
-from ai_gateway.tool_calls import CheckedToolCalls, InvalidToolCall, check_tool_calls
+from ai_gateway.providers.base import ModelReply
+from ai_gateway.tool_calls import CheckedToolCalls, check_tool_calls
 
 log = get_logger(__name__)
 
 router = APIRouter(prefix="/v1", tags=["chat"])
-
-
-class ChatRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-
-    model: Annotated[Annotated[str, Field(min_length=1, max_length=128)] | None, NotNull] = None
-    messages: Annotated[list[Message], Field(min_length=1, max_length=500)]
-    tools: Annotated[list[ToolDefinition], Field(max_length=64)] = Field(default_factory=list)
-    options: ChatOptions = Field(default_factory=ChatOptions)
-
-    @field_validator("tools")
-    @classmethod
-    def _unique_names(cls, tools: list[ToolDefinition]) -> list[ToolDefinition]:
-        names = [tool.name for tool in tools]
-        if duplicates := sorted({name for name in names if names.count(name) > 1}):
-            raise ValueError(f"tool names must be unique; repeated: {duplicates}")
-        return tools
-
-    def to_call(self, default_model: str) -> ModelCall:
-        return ModelCall(
-            model=self.model or default_model,
-            messages=self.messages,
-            tools=self.tools,
-            options=self.options,
-        )
-
-
-class ReplyMessage(BaseModel):
-    role: Literal["assistant"] = "assistant"
-    content: str
-    thinking: str | None = Field(default=None, exclude_if=lambda value: value is None)
-    tool_calls: tuple[ToolCall, ...]
-
-
-class ChatResponse(BaseModel):
-    model: str
-    message: ReplyMessage
-    invalid_tool_calls: tuple[InvalidToolCall, ...]
-    finish_reason: Literal["stop", "tool_calls", "length"]
-    usage: Usage
-    timings: Timings
 
 
 def _valid_run_id(

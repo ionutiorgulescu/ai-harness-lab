@@ -1,22 +1,11 @@
 """GET /v1/models: the models installed in Ollama."""
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
 
 from ai_gateway.api.dependencies import ProviderDep
+from ai_gateway.api.schemas import InstalledModel, ModelList
 
 router = APIRouter(prefix="/v1", tags=["models"])
-
-
-class InstalledModel(BaseModel):
-    name: str
-    size_bytes: int
-    quantization: str | None = Field(default=None, exclude_if=lambda value: value is None)
-    capabilities: tuple[str, ...]
-
-
-class ModelList(BaseModel):
-    models: list[InstalledModel]
 
 
 @router.get("/models")

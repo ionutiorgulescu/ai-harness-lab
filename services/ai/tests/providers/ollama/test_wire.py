@@ -10,8 +10,8 @@ from ai_gateway.chat.messages import (
     UserMessage,
 )
 from ai_gateway.providers.base import ModelCall, ModelResponseError, ProposedToolCall
+from ai_gateway.providers.ollama import LoadOptions
 from ai_gateway.providers.ollama.wire import (
-    LoadOptions,
     chat_request,
     load_request,
     parse_chat_reply,

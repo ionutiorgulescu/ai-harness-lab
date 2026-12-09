@@ -12,7 +12,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from ai_gateway.log import get_logger
+from ai_gateway.log import elapsed_ms, get_logger
 from ai_gateway.providers.base import ModelProvider, ProviderError
 
 log = get_logger(__name__)
@@ -26,7 +26,7 @@ async def warm_up(provider: ModelProvider, model: str) -> bool:
     except ProviderError as error:
         log.warning("warm-up failed", model=model, error=str(error))
         return False
-    log.info("model warmed up", model=model, duration_ms=_elapsed_ms(started))
+    log.info("model warmed up", model=model, duration_ms=elapsed_ms(started))
     return True
 
 
@@ -43,7 +43,3 @@ async def warm_up_in_background(provider: ModelProvider, model: str) -> AsyncIte
             await task
         except asyncio.CancelledError:
             log.info("warm-up cancelled", model=model)
-
-
-def _elapsed_ms(started: float) -> float:
-    return round((time.perf_counter() - started) * 1000, 1)

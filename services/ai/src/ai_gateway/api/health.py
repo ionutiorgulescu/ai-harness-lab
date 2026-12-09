@@ -5,20 +5,13 @@ that isn't ready. So /health never calls Ollama: Ollama being down is not a reas
 restart the gateway. /ready asks Ollama and fails with 503 while it can't be reached.
 """
 
-from typing import Literal
-
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 import ai_gateway
 from ai_gateway.api.dependencies import ProviderDep
+from ai_gateway.api.schemas import HealthResponse
 
 router = APIRouter(tags=["health"])
-
-
-class HealthResponse(BaseModel):
-    status: Literal["ok"]
-    version: str
 
 
 @router.get("/health")

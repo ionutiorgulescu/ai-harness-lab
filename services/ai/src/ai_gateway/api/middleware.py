@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 import structlog
 from fastapi import Request, Response
 
-from ai_gateway.log import get_logger
+from ai_gateway.log import elapsed_ms, get_logger
 
 log = get_logger(__name__)
 
@@ -28,9 +28,9 @@ async def log_requests(
     try:
         response = await call_next(request)
     except Exception:
-        log.exception("request failed", duration_ms=_elapsed_ms(started))
+        log.exception("request failed", duration_ms=elapsed_ms(started))
         raise
-    log.info("request", status=response.status_code, duration_ms=_elapsed_ms(started))
+    log.info("request", status=response.status_code, duration_ms=elapsed_ms(started))
     return response
 
 
@@ -47,7 +47,3 @@ def _correlation_ids(headers: Mapping[str, str]) -> dict[str, str]:
     if _RUN_ID.fullmatch(run_id := headers.get("x-run-id", "")):
         ids["run_id"] = run_id
     return ids
-
-
-def _elapsed_ms(started: float) -> float:
-    return round((time.perf_counter() - started) * 1000, 1)

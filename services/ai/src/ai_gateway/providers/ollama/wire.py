@@ -5,7 +5,6 @@ response body to the `parse_*` functions.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -25,21 +24,12 @@ from ai_gateway.providers.base import (
     Timings,
     Usage,
 )
+from ai_gateway.providers.ollama.options import LoadOptions
 from ai_gateway.providers.ollama.tokenizer import TokenizerData
 
 type JsonObject = dict[str, object]
 
 # --- Requests: our types -> Ollama JSON ---------------------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class LoadOptions:
-    """How Ollama loads a model. Sent identically on every request: a different num_ctx
-    reloads the model (~2 s for 8B), and a request without keep_alive resets the model's
-    unload timer to Ollama's default of 5 minutes."""
-
-    context_length: int = 16_384
-    keep_alive_seconds: int = 1_800
 
 
 def load_request(model: str, load: LoadOptions) -> JsonObject:

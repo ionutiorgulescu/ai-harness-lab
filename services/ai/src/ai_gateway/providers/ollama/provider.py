@@ -16,6 +16,7 @@ from ai_gateway.providers.base import (
     TokenCountingUnsupportedError,
 )
 from ai_gateway.providers.ollama import wire
+from ai_gateway.providers.ollama.options import LoadOptions
 from ai_gateway.providers.ollama.tokenizer import PromptTokenCounter
 
 
@@ -36,9 +37,9 @@ class OllamaProvider:
     """Fits the ModelProvider protocol. The client is passed in, so tests can give it a
     mock transport instead of a real server."""
 
-    def __init__(self, client: httpx2.AsyncClient, load: wire.LoadOptions | None = None) -> None:
+    def __init__(self, client: httpx2.AsyncClient, load: LoadOptions | None = None) -> None:
         self._client = client
-        self._load = load or wire.LoadOptions()  # the same for every model, set in config
+        self._load = load or LoadOptions()  # the same for every model, set in config
         self._counters: dict[str, PromptTokenCounter] = {}  # per model, built on first use
 
     async def chat(self, call: ModelCall) -> ModelReply:

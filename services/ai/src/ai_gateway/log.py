@@ -8,6 +8,7 @@ attached to every line logged while a request is handled.
 
 import logging
 import sys
+import time
 from typing import TextIO
 
 import structlog
@@ -44,6 +45,11 @@ _SHARED_PROCESSORS: list[Processor] = [
     structlog.stdlib.add_log_level,
     structlog.processors.TimeStamper(fmt="iso", utc=True),
 ]
+
+
+def elapsed_ms(started: float) -> float:
+    """Milliseconds since `started` (a time.perf_counter() value), rounded for log lines."""
+    return round((time.perf_counter() - started) * 1000, 1)
 
 
 def _configure_structlog() -> None:
