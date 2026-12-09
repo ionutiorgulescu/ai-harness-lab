@@ -15,4 +15,5 @@ Format: [Michael Nygard's ADR template](https://cognitect.com/blog/2011/11/15/do
 | [0008](0008-service-split.md)                 | Service split: Java control plane, Python model gateway | Accepted                                                    |
 | [0009](0009-persistence-flyway-jdbcclient.md) | Persistence: Postgres with Flyway and Spring JdbcClient | Accepted                                                    |
 | [0010](0010-contract-first-api.md)            | Contract-first HTTP API between Java and Python         | Accepted                                                    |
+| [0011](0011-python-gateway-stack.md)          | Python gateway stack: uv, FastAPI, Pydantic, httpx2     | Accepted                                                    |
 | [0012](0012-java-service-foundations.md)      | Java service foundations: Spring Boot only in `app`     | Accepted                                                    |
