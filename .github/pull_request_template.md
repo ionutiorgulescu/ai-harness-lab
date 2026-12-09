@@ -12,6 +12,6 @@
 
 ## Checklist
 
-- [ ] Checks pass locally for every stack touched (`pnpm check && pnpm test`; Gradle and uv commands once those services exist)
+- [ ] Checks pass locally (`pnpm check`, or `pnpm ts:check` / `java:check` / `ai:check` for the stacks touched)
 - [ ] New behaviour is covered by tests (or the reason it isn't is explained above)
 - [ ] Docs, ADRs or `.env.example` updated if needed

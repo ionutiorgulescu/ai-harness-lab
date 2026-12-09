@@ -107,7 +107,7 @@ corepack enable && pnpm install
 cp .env.example .env
 pnpm infra:up          # Postgres + Redis
 pnpm data:snapshot     # download the market-data snapshot (~20 MB, not committed)
-pnpm check && pnpm test
+pnpm check             # every check CI runs, for all three stacks (ts:check, java:check, ai:check)
 ```
 
 LocalStack (Lambda + SQS) is optional and only used in the final week. It needs a free LocalStack account: put your token in `.env` as `LOCALSTACK_AUTH_TOKEN`, then run `pnpm infra:up:serverless`. See [ADR 0006](docs/adr/0006-localstack-for-serverless.md).
