@@ -1,0 +1,1 @@
+org.springframework.boot.EnvironmentPostProcessor=lab.aiharness.app.logging.LogFormat

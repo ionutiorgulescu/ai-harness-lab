@@ -30,7 +30,28 @@ cd services/api
 ./gradlew spotlessApply  # format the code (like prettier --write)
 ./gradlew build          # check, then package every module
 ./gradlew :core:test --tests '*RunIdTest'   # one test class
+./gradlew :app:bootRun   # start the service on http://127.0.0.1:8090
 ```
+
+`bootRun` starts it with JDK 25 whatever `JAVA_HOME` says. The packaged jar
+(`app/build/libs/app.jar`, from `build`) needs JDK 25's `java`:
+`"$(/usr/libexec/java_home -v 25)/bin/java" -jar app/build/libs/app.jar`.
+
+## Running service
+
+- **Health:** `GET /actuator/health`, plus `/liveness` and `/readiness` under it for container
+  probes. Every other Actuator endpoint is off: they would expose configuration and the
+  environment.
+- **Virtual threads:** each request runs on its own virtual thread, so code that waits (on the
+  gateway, the database) is written as plain blocking code and still scales.
+- **Configuration:** [`application.yaml`](app/src/main/resources/application.yaml) reads the
+  variables in the repository's [`.env.example`](../../.env.example): `API_HOST`, `API_PORT`,
+  `LOG_LEVEL`, `LOG_FORMAT`, `AI_GATEWAY_HOST`, `AI_GATEWAY_PORT`. Typed settings are records
+  annotated `@ConfigurationProperties` and validated at start-up. An invalid value stops the
+  service before it serves anything, naming the property, the value and where it came from.
+- **Logs:** like the Python gateway, `LOG_FORMAT=auto` (the default) writes one JSON object per
+  line ([Elastic Common Schema](https://www.elastic.co/docs/reference/ecs)) unless the output is
+  a terminal; `json` and `console` force one or the other.
 
 ## Quality gates
 
@@ -54,6 +75,7 @@ so they can pass `null` to check the guards.
 | Path                                  | Purpose                                                             |
 | ------------------------------------- | ------------------------------------------------------------------- |
 | `settings.gradle.kts`                 | The modules, and where dependencies come from (Maven Central only)  |
+| `build.gradle.kts`                    | Declares the modules' plugins once, so they share one class loader  |
 | `gradle/libs.versions.toml`           | Every dependency version, in one place                              |
 | `build-logic/`                        | Shared build conventions (Java version, compiler flags, test setup) |
 | `gradle.properties`                   | Build switches: no JDK downloads, caching                           |

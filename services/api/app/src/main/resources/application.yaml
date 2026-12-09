@@ -1,0 +1,40 @@
+# Configuration of the Java service. ${NAME:default} reads an environment variable (the names
+# in the repository's .env.example) and falls back to the value after the colon.
+
+spring:
+  application:
+    name: api
+  main:
+    banner-mode: off
+  threads:
+    virtual:
+      enabled: true # each request runs on its own cheap virtual thread; blocking code stays simple
+
+server:
+  address: ${API_HOST:127.0.0.1}
+  port: ${API_PORT:8090}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health # only /actuator/health; every other Actuator endpoint stays off
+  endpoint:
+    health:
+      probes:
+        enabled: true # adds /actuator/health/liveness and /actuator/health/readiness
+
+logging:
+  level:
+    root: ${LOG_LEVEL:info}
+  structured:
+    ecs:
+      service:
+        name: api # the service name in JSON logs
+
+harness:
+  gateway:
+    base-url: http://${AI_GATEWAY_HOST:127.0.0.1}:${AI_GATEWAY_PORT:8100}
+    # Longer than the gateway's own model timeout (OLLAMA_TIMEOUT_SECONDS, 300 s), so the gateway
+    # reports a model timeout before this call gives up.
+    timeout: 330s
