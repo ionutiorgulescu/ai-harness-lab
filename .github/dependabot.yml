@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
     commit-message:
       prefix: build
@@ -17,12 +20,19 @@ updates:
       # Pinned on purpose: typescript-eslint does not support TypeScript 7 yet.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # Node's types follow the Node version we run (.nvmrc): a newer major would accept APIs
+      # Node 24 doesn't have. Bump it by hand together with .nvmrc.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
 
   # Python gateway: packages in services/ai/uv.lock.
   - package-ecosystem: uv
     directory: /services/ai
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
     commit-message:
       prefix: build
@@ -37,6 +47,9 @@ updates:
     directory: /services/ai
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     commit-message:
       prefix: build
 
@@ -44,5 +57,22 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     commit-message:
       prefix: ci
+
+  # Java service: the version catalog (services/api/gradle/libs.versions.toml), the plugins in
+  # build-logic, and the Gradle wrapper.
+  - package-ecosystem: gradle
+    directory: /services/api
+    schedule:
+      interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope

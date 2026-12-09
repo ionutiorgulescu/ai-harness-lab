@@ -18,6 +18,7 @@ export default {
         'infra', // infra/ — Docker Compose, LocalStack
         'ci', // .github/
         'deps', // dependency updates
+        'deps-dev', // development-only dependency updates (Dependabot's scope for them)
         'docs', // docs/, README
       ],
     ],
