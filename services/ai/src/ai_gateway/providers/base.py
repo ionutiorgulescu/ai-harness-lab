@@ -76,6 +76,11 @@ class ModelProvider(Protocol):
         """Return if the provider can take calls, raise ModelUnavailableError if not."""
         ...
 
+    async def count_tokens(self, call: ModelCall) -> int:
+        """The prompt tokens `chat(call)` would use: the messages and tools as the model
+        reads them. Raises TokenCountingUnsupportedError if this model can't be counted."""
+        ...
+
 
 # --- Errors: one class per kind of failure, mapped to an HTTP problem type by the API ---
 
@@ -100,3 +105,11 @@ class ModelTimeoutError(ProviderError):
 
 class ModelResponseError(ProviderError):
     """The model server answered with an error or something we can't read."""
+
+
+class TokenCountingUnsupportedError(ProviderError):
+    """This model's tokenizer or chat template isn't one the gateway can reproduce."""
+
+    def __init__(self, model: str, reason: str) -> None:
+        self.model = model
+        super().__init__(f"Can't count tokens for {model!r}: {reason}.")

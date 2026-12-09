@@ -12,10 +12,17 @@ from ai_gateway.providers.base import (
     ModelResponseError,
     ModelTimeoutError,
     ModelUnavailableError,
+    TokenCountingUnsupportedError,
 )
 from ai_gateway.providers.ollama import OllamaProvider, create_ollama_client
 
-from .samples import MODEL_LIST, MODEL_NOT_FOUND, TOOL_CALL_REPLY
+from .samples import (
+    MODEL_LIST,
+    MODEL_NOT_FOUND,
+    TOOL_CALL_REPLY,
+    tiny_show_response,
+    tiny_tokenizer,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -122,3 +129,36 @@ async def test_the_client_is_configured_for_a_local_model_server() -> None:
         assert client.timeout.connect == 5.0
         assert client.timeout.read == 300
         assert client.trust_env is False
+
+
+# --- Token counting ----------------------------------------------------------------------
+
+
+async def test_counts_tokens_with_the_models_own_tokenizer() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return httpx2.Response(200, content=tiny_show_response())
+
+    async with ollama_answering(handler) as provider:
+        first = await provider.count_tokens(CALL)
+        second = await provider.count_tokens(CALL)
+
+    assert first == second > 0
+    [request] = requests  # the tokenizer is loaded once per model, then reused
+    assert (request.method, request.url.path) == ("POST", "/api/show")
+    assert request.content == b'{"model":"qwen3:8b","verbose":true}'
+
+
+async def test_counting_for_a_missing_model_is_model_not_found() -> None:
+    async with ollama_answering(lambda _: httpx2.Response(404, content=MODEL_NOT_FOUND)) as p:
+        with pytest.raises(ModelNotFoundError):
+            await p.count_tokens(CALL)
+
+
+async def test_counting_for_an_unsupported_model_says_so() -> None:
+    body = tiny_show_response(tiny_tokenizer(template="{{ .Prompt }}"))
+    async with ollama_answering(lambda _: httpx2.Response(200, content=body)) as provider:
+        with pytest.raises(TokenCountingUnsupportedError, match=r"'qwen3:8b'.*chat template"):
+            await provider.count_tokens(CALL)

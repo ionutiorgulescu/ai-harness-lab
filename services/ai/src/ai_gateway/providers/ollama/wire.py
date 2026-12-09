@@ -24,6 +24,7 @@ from ai_gateway.providers.base import (
     Timings,
     Usage,
 )
+from ai_gateway.providers.ollama.tokenizer import TokenizerData
 
 type JsonObject = dict[str, object]
 
@@ -139,6 +140,11 @@ class _Error(_Lenient):
     error: str
 
 
+class _ModelDetails(_Lenient):  # /api/show with "verbose": true
+    model_info: dict[str, object] = Field(default_factory=dict)
+    template: str = ""
+
+
 def parse_chat_reply(body: bytes) -> ModelReply:
     response = _parse(_ChatResponse, body)
     message = response.message
@@ -178,6 +184,30 @@ def parse_model_list(body: bytes) -> list[ModelInfo]:
         )
         for model in _parse(_ModelList, body).models
     ]
+
+
+def parse_tokenizer_data(model: str, body: bytes) -> TokenizerData:
+    details = _parse(_ModelDetails, body)
+    info = details.model_info
+    return TokenizerData(
+        model=model,
+        kind=_text(info.get("tokenizer.ggml.model")),
+        pre_tokenizer=_text(info.get("tokenizer.ggml.pre")),
+        tokens=_list_of(str, info.get("tokenizer.ggml.tokens")),
+        token_types=_list_of(int, info.get("tokenizer.ggml.token_type")),
+        merges=_list_of(str, info.get("tokenizer.ggml.merges")),
+        template=details.template,
+    )
+
+
+def _text(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _list_of[T](kind: type[T], value: object) -> list[T]:
+    if not isinstance(value, list) or not all(isinstance(item, kind) for item in value):
+        return []
+    return value
 
 
 def parse_error_message(body: bytes) -> str:

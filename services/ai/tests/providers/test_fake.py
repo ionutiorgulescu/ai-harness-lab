@@ -45,3 +45,9 @@ def test_fits_the_model_provider_interface() -> None:
     # methods stop matching the ModelProvider protocol.
     provider: ModelProvider = FakeProvider()
     assert provider is not None
+
+
+async def test_counts_one_token_per_word() -> None:
+    call = ModelCall(model="m", messages=[UserMessage(role="user", content="What is KO worth")])
+
+    assert await FakeProvider().count_tokens(call) == 4

@@ -51,6 +51,10 @@ class FakeProvider:
     async def list_models(self) -> list[ModelInfo]:
         return list(self.models)
 
+    async def count_tokens(self, call: ModelCall) -> int:
+        """Deterministic stand-in: one token per whitespace-separated word."""
+        return sum(len(message.content.split()) for message in call.messages)
+
     async def check_ready(self) -> None:
         if self.ready_error is not None:
             raise self.ready_error

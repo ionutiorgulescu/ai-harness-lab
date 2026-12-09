@@ -13,6 +13,7 @@ dependencies = [
     "jsonschema>=4.26.0",
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
+    "tokenizers>=0.23.3",
     "uvicorn>=0.56.0",
 ]
 
@@ -67,7 +68,11 @@ plugins = ["pydantic.mypy"] # understands model fields, validators and construct
 [tool.pytest]
 testpaths = ["tests"]
 # importlib mode: tests import the installed package, never files next to them (src layout).
-addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+addopts = [
+    "-ra", "--strict-markers", "--strict-config", "--import-mode=importlib",
+    "-m", "not ollama", # `uv run pytest -m ollama` runs only those (needs Ollama locally)
+]
+markers = ["ollama: needs a local Ollama with qwen3:8b; skipped by default and in CI"]
 xfail_strict = true
 filterwarnings = ["error"] # a warning is a bug we haven't looked at yet
 

@@ -1,5 +1,7 @@
 """OllamaProvider: calls Ollama over HTTP and turns every failure into a ProviderError."""
 
+import asyncio
+
 import httpx2
 
 from ai_gateway.providers.base import (
@@ -12,6 +14,7 @@ from ai_gateway.providers.base import (
     ModelUnavailableError,
 )
 from ai_gateway.providers.ollama import wire
+from ai_gateway.providers.ollama.tokenizer import PromptTokenCounter
 
 
 def create_ollama_client(base_url: str, timeout_seconds: float) -> httpx2.AsyncClient:
@@ -33,6 +36,7 @@ class OllamaProvider:
 
     def __init__(self, client: httpx2.AsyncClient) -> None:
         self._client = client
+        self._counters: dict[str, PromptTokenCounter] = {}  # per model, built on first use
 
     async def chat(self, call: ModelCall) -> ModelReply:
         response = await self._send("POST", "/api/chat", json=wire.chat_request(call))
@@ -45,6 +49,21 @@ class OllamaProvider:
         response = await self._send("GET", "/api/tags")
         _raise_for_error(response)
         return wire.parse_model_list(response.content)
+
+    async def count_tokens(self, call: ModelCall) -> int:
+        counter = self._counters.get(call.model) or await self._load_counter(call.model)
+        return counter.count(call)
+
+    async def _load_counter(self, model: str) -> PromptTokenCounter:
+        response = await self._send("POST", "/api/show", json={"model": model, "verbose": True})
+        if response.status_code == httpx2.codes.NOT_FOUND:
+            raise ModelNotFoundError(model)
+        _raise_for_error(response)
+        data = wire.parse_tokenizer_data(model, response.content)
+        # Building takes ~0.1 s of CPU: run it off the event loop so requests keep flowing.
+        counter = await asyncio.to_thread(PromptTokenCounter, data)
+        self._counters[model] = counter
+        return counter
 
     async def check_ready(self) -> None:
         response = await self._send("GET", "/api/version")
