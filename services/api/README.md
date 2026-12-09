@@ -26,10 +26,28 @@ itself needs no install: `./gradlew` downloads the version pinned (with its chec
 
 ```bash
 cd services/api
-./gradlew build   # compile, test and package every module
-./gradlew test    # tests only
+./gradlew check          # everything CI runs: format check, compile with checkers, tests
+./gradlew spotlessApply  # format the code (like prettier --write)
+./gradlew build          # check, then package every module
 ./gradlew :core:test --tests '*RunIdTest'   # one test class
 ```
+
+## Quality gates
+
+All run inside `./gradlew check`, configured once in
+[`build-logic`](build-logic/src/main/kotlin/harness.java-conventions.gradle.kts) for every module.
+Any finding fails the build: compiler warnings are errors (`-Werror`).
+
+| Gate                                         | Catches                                                 | TypeScript equivalent |
+| -------------------------------------------- | ------------------------------------------------------- | --------------------- |
+| Spotless + palantir-java-format              | Unformatted code                                        | Prettier              |
+| [Error Prone](https://errorprone.info)       | Bug patterns at compile time, e.g. `==` between strings | ESLint                |
+| [NullAway](https://github.com/uber/NullAway) | Possible `null` where a value is required               | `strictNullChecks`    |
+
+**Null safety.** In our packages every type is non-null by default. A value that may be
+absent is marked with JSpecify's `@Nullable` (`org.jspecify.annotations.Nullable`), and
+NullAway checks every use at compile time, like `T | null` in TypeScript. Tests are exempt,
+so they can pass `null` to check the guards.
 
 ## Build layout
 

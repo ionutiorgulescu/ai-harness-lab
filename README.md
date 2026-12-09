@@ -77,12 +77,12 @@ Key design choices (see [`docs/adr/`](docs/adr/)):
 
 ## Tech stack
 
-| Area               | Stack                                                                                                          |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| API and agent loop | Java 25 · Spring Boot 4 (virtual threads) · Gradle · Flyway · JdbcClient · ArchUnit · JUnit 5 · Testcontainers |
-| Model gateway      | Python 3.14 · uv · FastAPI · Pydantic v2 · httpx2 · pytest · mypy (strict) · ruff · Schemathesis               |
-| UI and data        | TypeScript · Node 24 · pnpm · React + Vite · zod · Vitest                                                      |
-| Infrastructure     | Postgres 18 · Docker Compose · LocalStack · Ollama · GitHub Actions                                            |
+| Area               | Stack                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API and agent loop | Java 25 · Spring Boot 4 (virtual threads) · Gradle 9 · Flyway · JdbcClient · Error Prone · NullAway · Spotless · ArchUnit · JUnit 6 · Testcontainers |
+| Model gateway      | Python 3.14 · uv · FastAPI · Pydantic v2 · httpx2 · pytest · mypy (strict) · ruff · Schemathesis                                                     |
+| UI and data        | TypeScript · Node 24 · pnpm · React + Vite · zod · Vitest                                                                                            |
+| Infrastructure     | Postgres 18 · Docker Compose · LocalStack · Ollama · GitHub Actions                                                                                  |
 
 ## Repository layout
 
