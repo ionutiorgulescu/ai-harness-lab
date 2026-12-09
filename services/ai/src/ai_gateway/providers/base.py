@@ -76,6 +76,11 @@ class ModelProvider(Protocol):
         """Return if the provider can take calls, raise ModelUnavailableError if not."""
         ...
 
+    async def warm_up(self, model: str) -> None:
+        """Get the model ready, so the first real call isn't slow (e.g. load it into memory).
+        Raises ModelNotFoundError, or ModelUnavailableError if the server can't be reached."""
+        ...
+
     def context_window(self, model: str) -> int:
         """Tokens the model sees at once: prompt plus reply."""
         ...

@@ -37,6 +37,8 @@ class FakeProvider:
         self.calls: list[ModelCall] = []
         self.window = context_window  # what context_window returns; tests may change it
         self.count_error: Exception | None = None  # raised by count_tokens when set
+        self.warmed: list[str] = []  # models warm_up was called for
+        self.warm_error: Exception | None = None  # raised by warm_up when set
 
     def will_reply(self, *items: ModelReply | Exception) -> None:
         """Add replies (or errors to raise) to the end of the script."""
@@ -53,6 +55,11 @@ class FakeProvider:
 
     async def list_models(self) -> list[ModelInfo]:
         return list(self.models)
+
+    async def warm_up(self, model: str) -> None:
+        self.warmed.append(model)
+        if self.warm_error is not None:
+            raise self.warm_error
 
     def context_window(self, model: str) -> int:
         return self.window

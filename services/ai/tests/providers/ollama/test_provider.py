@@ -14,7 +14,7 @@ from ai_gateway.providers.base import (
     ModelUnavailableError,
     TokenCountingUnsupportedError,
 )
-from ai_gateway.providers.ollama import OllamaProvider, create_ollama_client
+from ai_gateway.providers.ollama import LoadOptions, OllamaProvider, create_ollama_client
 
 from .samples import (
     MODEL_LIST,
@@ -32,11 +32,13 @@ CALL = ModelCall(model="qwen3:8b", messages=[UserMessage(role="user", content="P
 
 
 @asynccontextmanager
-async def ollama_answering(handler: Handler) -> AsyncIterator[OllamaProvider]:
+async def ollama_answering(
+    handler: Handler, load: LoadOptions | None = None
+) -> AsyncIterator[OllamaProvider]:
     """An OllamaProvider whose HTTP requests are answered by `handler`, not a server."""
     transport = httpx2.MockTransport(handler)
     async with httpx2.AsyncClient(transport=transport, base_url="http://ollama.test") as client:
-        yield OllamaProvider(client)
+        yield OllamaProvider(client, load)
 
 
 def raising(error: Exception) -> Handler:
@@ -134,20 +136,56 @@ async def test_the_client_is_configured_for_a_local_model_server() -> None:
 # --- Context window and token counting ----------------------------------------------------
 
 
-async def test_sends_its_context_length_with_every_call() -> None:
+async def test_sends_its_load_options_with_every_call() -> None:
     sent: list[bytes] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         sent.append(request.content)
         return httpx2.Response(200, content=TOOL_CALL_REPLY)
 
-    transport = httpx2.MockTransport(handler)
-    async with httpx2.AsyncClient(transport=transport, base_url="http://ollama.test") as client:
-        provider = OllamaProvider(client, context_length=8192)
+    load = LoadOptions(context_length=8192, keep_alive_seconds=600)
+    async with ollama_answering(handler, load) as provider:
         await provider.chat(CALL)
 
     assert provider.context_window("any-model") == 8192
     assert b'"num_ctx":8192' in sent[0]
+    assert b'"keep_alive":600' in sent[0]
+
+
+# --- Warm-up -------------------------------------------------------------------------------
+
+
+async def test_warm_up_loads_the_model_and_its_token_counter_once() -> None:
+    requests: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request.url.path)
+        if request.url.path == "/api/generate":
+            return httpx2.Response(200, json={"model": "qwen3:8b", "done_reason": "load"})
+        return httpx2.Response(200, content=tiny_show_response())
+
+    async with ollama_answering(handler) as provider:
+        await provider.warm_up("qwen3:8b")
+        await provider.warm_up("qwen3:8b")  # e.g. after Ollama unloaded it
+        await provider.count_tokens(CALL)  # the counter is ready: no further request
+
+    assert requests == ["/api/generate", "/api/show", "/api/generate"]
+
+
+async def test_warm_up_of_a_model_that_cannot_be_counted_still_succeeds() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/api/generate":
+            return httpx2.Response(200, json={"done_reason": "load"})
+        return httpx2.Response(200, content=tiny_show_response(tiny_tokenizer(template="x")))
+
+    async with ollama_answering(handler) as provider:
+        await provider.warm_up("other:27b")  # no error
+
+
+async def test_warm_up_of_a_missing_model_is_model_not_found() -> None:
+    async with ollama_answering(lambda _: httpx2.Response(404, content=MODEL_NOT_FOUND)) as p:
+        with pytest.raises(ModelNotFoundError):
+            await p.warm_up("nope:1b")
 
 
 async def test_counts_tokens_with_the_models_own_tokenizer() -> None:

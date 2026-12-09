@@ -36,7 +36,8 @@ def anyio_backend() -> str:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings()
+    """Default settings, except that tests never warm up (load) a real model."""
+    return Settings(ollama_warm_up=False)
 
 
 @pytest.fixture

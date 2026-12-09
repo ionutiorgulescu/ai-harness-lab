@@ -20,6 +20,18 @@ def test_logs_start_up_and_shutdown(settings: Settings, json_logs: LogLines) -> 
     assert events == ["gateway started", "gateway stopped"]
 
 
+def test_start_up_never_waits_for_or_fails_on_the_warm_up(json_logs: LogLines) -> None:
+    # Nothing listens on port 9: the warm-up fails, in the background.
+    settings = Settings(ollama_warm_up=True, ollama_base_url="http://127.0.0.1:9")
+
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/health").status_code == 200
+
+    warm_up = [line for line in json_logs() if line["logger"] == "ai_gateway.warm_up"]
+    # Either it failed already, or it was still trying and stopped at shutdown.
+    assert [line["event"] for line in warm_up] in (["warm-up failed"], ["warm-up cancelled"])
+
+
 def test_start_up_creates_the_ollama_provider(settings: Settings) -> None:
     app = create_app(settings)
 

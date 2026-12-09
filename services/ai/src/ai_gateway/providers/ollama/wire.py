@@ -5,6 +5,7 @@ response body to the `parse_*` functions.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -31,13 +32,33 @@ type JsonObject = dict[str, object]
 # --- Requests: our types -> Ollama JSON ---------------------------------------------------
 
 
-def chat_request(call: ModelCall, context_length: int) -> JsonObject:
+@dataclass(frozen=True, slots=True)
+class LoadOptions:
+    """How Ollama loads a model. Sent identically on every request: a different num_ctx
+    reloads the model (~2 s for 8B), and a request without keep_alive resets the model's
+    unload timer to Ollama's default of 5 minutes."""
+
+    context_length: int = 16_384
+    keep_alive_seconds: int = 1_800
+
+
+def load_request(model: str, load: LoadOptions) -> JsonObject:
+    """/api/generate without a prompt only loads the model into memory."""
+    return {
+        "model": model,
+        "keep_alive": load.keep_alive_seconds,
+        "options": {"num_ctx": load.context_length},
+    }
+
+
+def chat_request(call: ModelCall, load: LoadOptions) -> JsonObject:
     request: JsonObject = {
         "model": call.model,
         "messages": _messages(call.messages),
         "stream": False,  # one JSON response; streaming comes later
         "think": call.options.think,
-        "options": _options(call.options, context_length),
+        "keep_alive": load.keep_alive_seconds,
+        "options": _options(call.options, load.context_length),
     }
     if call.tools:
         request["tools"] = [_tool(tool) for tool in call.tools]

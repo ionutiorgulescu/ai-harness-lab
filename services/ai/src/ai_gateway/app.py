@@ -11,7 +11,8 @@ from ai_gateway.api.middleware import log_requests
 from ai_gateway.api.problems import install_problem_handlers
 from ai_gateway.config import Settings
 from ai_gateway.log import get_logger
-from ai_gateway.providers.ollama import OllamaProvider, create_ollama_client
+from ai_gateway.providers.ollama import LoadOptions, OllamaProvider, create_ollama_client
+from ai_gateway.warm_up import warm_up_in_background
 
 log = get_logger(__name__)
 
@@ -27,15 +28,20 @@ def create_app(settings: Settings) -> FastAPI:
         async with create_ollama_client(
             str(settings.ollama_base_url), settings.ollama_timeout_seconds
         ) as client:
-            # Injected via api/dependencies.py.
-            app.state.provider = OllamaProvider(client, settings.ollama_context_length)
+            load = LoadOptions(settings.ollama_context_length, settings.ollama_keep_alive_seconds)
+            provider = OllamaProvider(client, load)
+            app.state.provider = provider  # injected via api/dependencies.py
             log.info(
                 "gateway started",
                 version=ai_gateway.__version__,
                 model=settings.ollama_model,
                 ollama=str(settings.ollama_base_url),
             )
-            yield
+            if not settings.ollama_warm_up:
+                yield
+            else:
+                async with warm_up_in_background(provider, settings.ollama_model):
+                    yield
         log.info("gateway stopped")
 
     app = FastAPI(

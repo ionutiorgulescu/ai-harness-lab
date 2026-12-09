@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     # Tokens the model sees at once: prompt plus reply. Sent with every call, so the gateway,
     # not the Ollama server's default, decides it; the same variable name as Ollama's own.
     ollama_context_length: int = Field(default=16_384, ge=2_048, le=131_072)
+    # How long Ollama keeps a model in memory after a call: -1 forever, 0 unload at once.
+    # Sent with every call; Ollama's own default (5 minutes) applies to calls without it.
+    ollama_keep_alive_seconds: int = Field(default=1_800, ge=-1)
+    # Load the default model in the background at start-up, so the first call isn't slow.
+    ollama_warm_up: bool = True
 
     @property
     def python_log_level(self) -> int:

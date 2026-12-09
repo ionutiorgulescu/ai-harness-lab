@@ -11,7 +11,9 @@ from ai_gateway.chat.messages import (
 )
 from ai_gateway.providers.base import ModelCall, ModelResponseError, ProposedToolCall
 from ai_gateway.providers.ollama.wire import (
+    LoadOptions,
     chat_request,
+    load_request,
     parse_chat_reply,
     parse_error_message,
     parse_model_list,
@@ -43,7 +45,7 @@ def test_builds_a_chat_request_in_ollamas_format() -> None:
         options=ChatOptions(temperature=0, max_tokens=200),
     )
 
-    assert chat_request(call, context_length=8192) == {
+    assert chat_request(call, LoadOptions(context_length=8192, keep_alive_seconds=600)) == {
         "model": "qwen3:8b",
         "messages": [
             {"role": "system", "content": "Be brief."},
@@ -64,6 +66,7 @@ def test_builds_a_chat_request_in_ollamas_format() -> None:
         ],
         "stream": False,
         "think": False,
+        "keep_alive": 600,  # on every call, or Ollama unloads the model after 5 idle minutes
         # Unset options are left out; the context length is always sent.
         "options": {"num_ctx": 8192, "temperature": 0, "num_predict": 200},
         "tools": [
@@ -79,10 +82,20 @@ def test_builds_a_chat_request_in_ollamas_format() -> None:
     }
 
 
+def test_a_load_request_carries_the_same_load_options_as_a_chat() -> None:
+    load = LoadOptions(context_length=8192, keep_alive_seconds=-1)
+
+    assert load_request("qwen3:8b", load) == {
+        "model": "qwen3:8b",  # no prompt: Ollama only loads the model
+        "keep_alive": -1,
+        "options": {"num_ctx": 8192},
+    }
+
+
 def test_leaves_out_tools_when_there_are_none() -> None:
     call = ModelCall(model="m", messages=[UserMessage(role="user", content="hi")])
 
-    request = chat_request(call, context_length=8192)
+    request = chat_request(call, LoadOptions(context_length=8192))
 
     assert "tools" not in request
     assert request["options"] == {"num_ctx": 8192}

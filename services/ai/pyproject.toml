@@ -88,7 +88,7 @@ layers = [
     "ai_gateway.__main__",              # entrypoint
     "ai_gateway.app",                   # composition root: wires everything
     "ai_gateway.api",                   # HTTP layer
-    "ai_gateway.tool_calls | ai_gateway.context_guard", # checks before and after a model call
+    "ai_gateway.tool_calls | ai_gateway.context_guard | ai_gateway.warm_up", # checks before and after a model call
     "ai_gateway.providers",             # talking to models
     "ai_gateway.chat",                  # the conversation vocabulary
     "ai_gateway.config | ai_gateway.log", # app-wide, independent of each other
@@ -97,5 +97,5 @@ layers = [
 [[tool.importlinter.contracts]]
 name = "Only the HTTP layer and the composition root know about the web framework"
 type = "forbidden"
-source_modules = ["ai_gateway.tool_calls", "ai_gateway.context_guard", "ai_gateway.providers", "ai_gateway.chat", "ai_gateway.config", "ai_gateway.log"]
+source_modules = ["ai_gateway.tool_calls", "ai_gateway.context_guard", "ai_gateway.warm_up", "ai_gateway.providers", "ai_gateway.chat", "ai_gateway.config", "ai_gateway.log"]
 forbidden_modules = ["fastapi", "starlette", "uvicorn"]

@@ -43,7 +43,7 @@ class AnsweringProvider:
         return None
 
 
-app = create_app(Settings())
+app = create_app(Settings(ollama_warm_up=False))
 app.dependency_overrides[get_provider] = AnsweringProvider
 
 schema = schemathesis.openapi.from_path(CONTRACT)

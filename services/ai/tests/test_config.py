@@ -14,6 +14,8 @@ def test_defaults_match_the_local_setup() -> None:
     assert str(settings.ollama_base_url) == "http://127.0.0.1:11434/"
     assert settings.ollama_model == "qwen3:8b"
     assert settings.ollama_context_length == 16_384  # as in scripts/ollama-serve.sh
+    assert settings.ollama_keep_alive_seconds == 1_800
+    assert settings.ollama_warm_up is True
 
 
 def test_reads_and_converts_environment_variables(clean_env: pytest.MonkeyPatch) -> None:
@@ -21,6 +23,8 @@ def test_reads_and_converts_environment_variables(clean_env: pytest.MonkeyPatch)
     clean_env.setenv("OLLAMA_MODEL", "qwen3.8:27b")
     clean_env.setenv("OLLAMA_TIMEOUT_SECONDS", "2.5")
     clean_env.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
+    clean_env.setenv("OLLAMA_KEEP_ALIVE_SECONDS", "-1")
+    clean_env.setenv("OLLAMA_WARM_UP", "false")
 
     settings = load_settings()
 
@@ -28,6 +32,8 @@ def test_reads_and_converts_environment_variables(clean_env: pytest.MonkeyPatch)
     assert settings.ollama_model == "qwen3.8:27b"
     assert settings.ollama_timeout_seconds == 2.5
     assert settings.ollama_context_length == 32_768
+    assert settings.ollama_keep_alive_seconds == -1  # keep loaded forever
+    assert settings.ollama_warm_up is False  # "false" becomes a bool
 
 
 def test_ignores_other_services_variables(clean_env: pytest.MonkeyPatch) -> None:

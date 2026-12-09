@@ -1,6 +1,7 @@
 """OllamaProvider: calls Ollama over HTTP and turns every failure into a ProviderError."""
 
 import asyncio
+import contextlib
 
 import httpx2
 
@@ -12,6 +13,7 @@ from ai_gateway.providers.base import (
     ModelResponseError,
     ModelTimeoutError,
     ModelUnavailableError,
+    TokenCountingUnsupportedError,
 )
 from ai_gateway.providers.ollama import wire
 from ai_gateway.providers.ollama.tokenizer import PromptTokenCounter
@@ -34,15 +36,13 @@ class OllamaProvider:
     """Fits the ModelProvider protocol. The client is passed in, so tests can give it a
     mock transport instead of a real server."""
 
-    def __init__(self, client: httpx2.AsyncClient, context_length: int = 16_384) -> None:
+    def __init__(self, client: httpx2.AsyncClient, load: wire.LoadOptions | None = None) -> None:
         self._client = client
-        self._context_length = context_length  # one window for every model, set in config
+        self._load = load or wire.LoadOptions()  # the same for every model, set in config
         self._counters: dict[str, PromptTokenCounter] = {}  # per model, built on first use
 
     async def chat(self, call: ModelCall) -> ModelReply:
-        response = await self._send(
-            "POST", "/api/chat", json=wire.chat_request(call, self._context_length)
-        )
+        response = await self._send("POST", "/api/chat", json=wire.chat_request(call, self._load))
         if response.status_code == httpx2.codes.NOT_FOUND:  # Ollama's answer for a missing model
             raise ModelNotFoundError(call.model)
         _raise_for_error(response)
@@ -54,7 +54,19 @@ class OllamaProvider:
         return wire.parse_model_list(response.content)
 
     def context_window(self, model: str) -> int:
-        return self._context_length
+        return self._load.context_length
+
+    async def warm_up(self, model: str) -> None:
+        response = await self._send(
+            "POST", "/api/generate", json=wire.load_request(model, self._load)
+        )
+        if response.status_code == httpx2.codes.NOT_FOUND:
+            raise ModelNotFoundError(model)
+        _raise_for_error(response)
+        # Also build the token counter now. A model that can't be counted still works.
+        if model not in self._counters:
+            with contextlib.suppress(TokenCountingUnsupportedError):
+                await self._load_counter(model)
 
     async def count_tokens(self, call: ModelCall) -> int:
         counter = self._counters.get(call.model) or await self._load_counter(call.model)
