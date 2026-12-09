@@ -26,6 +26,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "schemathesis==4.34.2", # contract tests; newest release at least 2 weeks old (Dependabot bumps it)
     "types-jsonschema>=4.26.0.20261006",
 ]
 

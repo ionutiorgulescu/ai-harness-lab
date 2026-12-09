@@ -22,6 +22,7 @@ def test_a_wrong_method_is_a_405_problem(client: TestClient) -> None:
 
     assert response.status_code == 405
     assert response.json()["title"] == "Method Not Allowed"
+    assert response.headers["allow"] == "POST"  # required by RFC 9110
 
 
 @pytest.fixture

@@ -68,8 +68,8 @@ def test_passes_the_request_to_the_provider(
 
     [call] = fake_provider.calls
     assert call.model == "qwen3:8b"  # the configured default
-    assert call.messages == (UserMessage(role="user", content="Hello"),)
-    assert call.tools == (ToolDefinition.model_validate(QUOTE_TOOL),)
+    assert call.messages == [UserMessage(role="user", content="Hello")]
+    assert call.tools == [ToolDefinition.model_validate(QUOTE_TOOL)]
     assert call.options == ChatOptions(temperature=0, max_tokens=50)
 
 
@@ -243,3 +243,68 @@ def test_provider_errors_become_problems(
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["type"] == f"urn:ai-gateway:problem:{slug}"
     assert response.json().get("detail") == detail
+
+
+# --- Strictness (found by the contract test) ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("options", "path"),
+    [
+        ({"think": 0}, "/options/think"),  # no 0/1 for booleans
+        ({"temperature": "0.5"}, "/options/temperature"),  # no numbers as text
+        ({"max_tokens": "100"}, "/options/max_tokens"),
+        ({"seed": None}, "/options/seed"),  # leave it out instead of null
+        ({"max_tokens": 1.5}, "/options/max_tokens"),
+    ],
+)
+def test_options_are_not_coerced(client: TestClient, options: dict[str, object], path: str) -> None:
+    response = client.post("/v1/chat", json=HELLO | {"options": options})
+
+    assert response.status_code == 422
+    assert path in {error["path"] for error in response.json()["errors"]}
+
+
+def test_model_may_be_left_out_but_not_null(client: TestClient) -> None:
+    response = client.post("/v1/chat", json=HELLO | {"model": None})
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["path"] == "/model"
+
+
+def test_a_whole_number_float_is_an_integer(
+    client: TestClient, fake_provider: FakeProvider
+) -> None:
+    # JSON has one number type: 100.0 is the integer 100.
+    fake_provider.will_reply(REPLY)
+
+    response = client.post("/v1/chat", json=HELLO | {"options": {"max_tokens": 100.0}})
+
+    assert response.status_code == 200
+    assert fake_provider.calls[0].options.max_tokens == 100
+
+
+def test_a_malformed_run_id_is_rejected(client: TestClient) -> None:
+    response = client.post("/v1/chat", json=HELLO, headers={"x-run-id": "has spaces"})
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["path"] == "/header/x-run-id"
+
+
+def test_a_malformed_traceparent_is_ignored(
+    client: TestClient, fake_provider: FakeProvider
+) -> None:
+    fake_provider.will_reply(REPLY)
+
+    response = client.post("/v1/chat", json=HELLO, headers={"traceparent": "garbage"})
+
+    assert response.status_code == 200
+
+
+def test_a_body_that_is_not_utf8_is_a_422_problem(client: TestClient) -> None:
+    response = client.post(
+        "/v1/chat", content=b"\xff\xfe", headers={"content-type": "application/json"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "urn:ai-gateway:problem:invalid-request"

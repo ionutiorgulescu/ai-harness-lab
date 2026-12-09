@@ -73,7 +73,7 @@ def test_tool_parameters_must_be_a_valid_json_schema() -> None:
 
 
 def test_tool_parameters_may_only_use_local_refs() -> None:
-    local = {
+    local: dict[str, object] = {
         "type": "object",
         "$defs": {"symbol": {"type": "string"}},
         "properties": {"symbol": {"$ref": "#/$defs/symbol"}},

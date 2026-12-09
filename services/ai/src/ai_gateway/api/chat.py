@@ -2,11 +2,11 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ai_gateway.api.dependencies import ProviderDep, SettingsDep
-from ai_gateway.chat.messages import ChatOptions, Message, ToolCall, ToolDefinition
+from ai_gateway.chat.messages import ChatOptions, Message, NotNull, ToolCall, ToolDefinition
 from ai_gateway.log import get_logger
 from ai_gateway.providers.base import ModelCall, ModelReply, Timings, Usage
 from ai_gateway.tool_calls import CheckedToolCalls, InvalidToolCall, check_tool_calls
@@ -17,16 +17,16 @@ router = APIRouter(prefix="/v1", tags=["chat"])
 
 
 class ChatRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
-    model: Annotated[str, Field(min_length=1, max_length=128)] | None = None
-    messages: Annotated[tuple[Message, ...], Field(min_length=1, max_length=500)]
-    tools: Annotated[tuple[ToolDefinition, ...], Field(max_length=64)] = ()
+    model: Annotated[Annotated[str, Field(min_length=1, max_length=128)] | None, NotNull] = None
+    messages: Annotated[list[Message], Field(min_length=1, max_length=500)]
+    tools: Annotated[list[ToolDefinition], Field(max_length=64)] = Field(default_factory=list)
     options: ChatOptions = Field(default_factory=ChatOptions)
 
     @field_validator("tools")
     @classmethod
-    def _unique_names(cls, tools: tuple[ToolDefinition, ...]) -> tuple[ToolDefinition, ...]:
+    def _unique_names(cls, tools: list[ToolDefinition]) -> list[ToolDefinition]:
         names = [tool.name for tool in tools]
         if duplicates := sorted({name for name in names if names.count(name) > 1}):
             raise ValueError(f"tool names must be unique; repeated: {duplicates}")
@@ -49,7 +49,16 @@ class ChatResponse(BaseModel):
     timings: Timings
 
 
-@router.post("/chat")
+def _valid_run_id(
+    _run_id: Annotated[
+        str | None, Header(alias="x-run-id", pattern=r"^[A-Za-z0-9_-]+$", max_length=64)
+    ] = None,
+) -> None:
+    """Rejects a malformed x-run-id with 422: it comes from our own caller, so a bad one is
+    a bug there. (The request middleware adds it to the logs.)"""
+
+
+@router.post("/chat", dependencies=[Depends(_valid_run_id)])
 async def chat(request: ChatRequest, provider: ProviderDep, settings: SettingsDep) -> ChatResponse:
     call = ModelCall(
         model=request.model or settings.ollama_model,

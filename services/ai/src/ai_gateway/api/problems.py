@@ -5,7 +5,7 @@ just raise (or let a ProviderError through), and the handlers here turn it into 
 response the contract defines. `type` is stable, so clients branch on it.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from fastapi import FastAPI, Request
@@ -63,9 +63,12 @@ def install_problem_handlers(app: FastAPI) -> None:
     app.exception_handler(Exception)(_unexpected_error)
 
 
-def problem_response(problem: Problem) -> JSONResponse:
+def problem_response(problem: Problem, headers: Mapping[str, str] | None = None) -> JSONResponse:
     return JSONResponse(
-        problem.model_dump(mode="json"), status_code=problem.status, media_type=MEDIA_TYPE
+        problem.model_dump(mode="json"),
+        status_code=problem.status,
+        media_type=MEDIA_TYPE,
+        headers=headers,
     )
 
 
@@ -84,23 +87,30 @@ async def _provider_error(_request: Request, exc: ProviderError) -> JSONResponse
 
 
 async def _invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Messages only: pydantic's errors also carry the input, which may be prompt text.
+    return _invalid(
+        [ValidationIssue(_path(error["loc"]), str(error["msg"])) for error in exc.errors()]
+    )
+
+
+async def _http_error(_request: Request, exc: HTTPException) -> JSONResponse:
+    if exc.status_code == 400:  # FastAPI's answer to a body it can't decode (not UTF-8)
+        return _invalid([ValidationIssue("", str(exc.detail))])
+    # "about:blank" is RFC 9457's type for plain HTTP errors with no extra meaning.
+    return problem_response(
+        Problem(type="about:blank", title=str(exc.detail), status=exc.status_code),
+        headers=exc.headers,  # e.g. `Allow` on a 405, which RFC 9110 requires
+    )
+
+
+def _invalid(errors: list[ValidationIssue]) -> JSONResponse:
     return problem_response(
         Problem(
             type="urn:ai-gateway:problem:invalid-request",
             title="Invalid request",
             status=422,
-            # Messages only: pydantic's errors also carry the input, which may be prompt text.
-            errors=[
-                ValidationIssue(_path(error["loc"]), str(error["msg"])) for error in exc.errors()
-            ],
+            errors=errors,
         )
-    )
-
-
-async def _http_error(_request: Request, exc: HTTPException) -> JSONResponse:
-    # "about:blank" is RFC 9457's type for plain HTTP errors with no extra meaning.
-    return problem_response(
-        Problem(type="about:blank", title=str(exc.detail), status=exc.status_code)
     )
 
 

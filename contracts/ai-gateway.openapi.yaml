@@ -134,17 +134,19 @@ components:
       in: header
       required: false
       description: |
-        W3C Trace Context header. Its trace ID is added to every log line. A malformed
-        value is ignored, not rejected: tracing never fails a request.
+        W3C Trace Context header (`version-traceid-parentid-flags`, lowercase hex). Its trace
+        ID is added to every log line. A malformed value is ignored, not rejected, as the
+        W3C spec requires: tracing never fails a request. So the schema has no pattern.
       schema:
         type: string
-        pattern: '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
       example: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
     RunId:
       name: x-run-id
       in: header
       required: false
-      description: The agent run this call belongs to, for logs. A malformed value is ignored.
+      description: |
+        The agent run this call belongs to, added to every log line. Strict like the body:
+        a malformed value is rejected with 422, because it can only be a caller bug.
       schema:
         type: string
         maxLength: 64
