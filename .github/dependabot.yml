@@ -20,6 +20,10 @@ updates:
       # Pinned on purpose: typescript-eslint does not support TypeScript 7 yet.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # Node's types follow the Node version we run (.nvmrc): a newer major would accept APIs
+      # Node 24 doesn't have. Bump it by hand together with .nvmrc.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
 
   # Python gateway: packages in services/ai/uv.lock.
   - package-ecosystem: uv
