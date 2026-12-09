@@ -53,6 +53,17 @@ updates:
     commit-message:
       prefix: build
 
+  # Base images in services/api/Dockerfile (Temurin JDK and JRE, pinned by digest).
+  - package-ecosystem: docker
+    directory: /services/api
+    schedule:
+      interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: build
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

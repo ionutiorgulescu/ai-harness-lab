@@ -1,0 +1,9 @@
+# Only what the Dockerfile copies needs to reach the build: keep the context small and keep
+# local build output and caches out of the image.
+**/build/
+**/.gradle/
+**/.kotlin/
+**/src/test/
+Dockerfile
+.dockerignore
+README.md

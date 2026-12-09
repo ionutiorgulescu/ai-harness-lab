@@ -27,7 +27,7 @@ itself needs no install: `./gradlew` downloads the version pinned (with its chec
 
 ```bash
 cd services/api
-./gradlew check          # everything CI runs: format check, compile with checkers, tests
+./gradlew check          # everything CI runs (also `pnpm java:check` from the root)
 ./gradlew spotlessApply  # format the code (like prettier --write)
 ./gradlew build          # check, then package every module
 ./gradlew :core:test --tests '*RunIdTest'   # one test class
@@ -37,6 +37,21 @@ cd services/api
 `bootRun` starts it with JDK 25 whatever `JAVA_HOME` says. The packaged jar
 (`app/build/libs/app.jar`, from `build`) needs JDK 25's `java`:
 `"$(/usr/libexec/java_home -v 25)/bin/java" -jar app/build/libs/app.jar`.
+
+## Docker
+
+```bash
+docker build -t api services/api
+docker run --rm -p 127.0.0.1:8090:8090 \
+  -e AI_GATEWAY_HOST=host.docker.internal api
+```
+
+The build compiles with every checker (tests run in CI's Java job, not in the image build)
+and splits the jar into layers, libraries first: after a code-only change, a rebuild reuses
+the dependency layers and takes seconds. The image runs Temurin 25's JRE as a non-root user,
+logs JSON (`LOG_FORMAT=json`), sizes its heap from the container's memory limit, and has a
+health check on `/actuator/health`. `docker stop` shuts it down gracefully: requests in
+flight finish first.
 
 ## Running service
 
