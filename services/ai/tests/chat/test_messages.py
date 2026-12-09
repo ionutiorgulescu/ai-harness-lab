@@ -63,13 +63,16 @@ def test_options_are_bounded_and_immutable() -> None:
         options.think = True  # type: ignore[misc]
 
 
-def test_tool_parameters_must_be_a_valid_json_schema() -> None:
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"type": "object", "properties": {"n": {"type": "integr"}}},
+        {"type": "object", "then": None},  # found by the contract test: `then` needs a schema
+    ],
+)
+def test_tool_parameters_must_be_a_valid_json_schema(parameters: dict[str, object]) -> None:
     with pytest.raises(ValidationError, match="not a valid JSON Schema"):
-        ToolDefinition(
-            name="t",
-            description="x",
-            parameters={"type": "object", "properties": {"n": {"type": "integr"}}},
-        )
+        ToolDefinition(name="t", description="x", parameters=parameters)
 
 
 def test_tool_parameters_may_only_use_local_refs() -> None:

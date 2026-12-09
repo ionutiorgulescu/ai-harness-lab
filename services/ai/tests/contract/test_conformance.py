@@ -6,9 +6,11 @@ declared content types, bodies that match the response schemas, valid requests a
 and invalid ones rejected.
 """
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import schemathesis
+from jsonschema import Draft202012Validator, SchemaError
 from schemathesis.checks import CheckFunction
 from schemathesis.generation.case import Case
 from schemathesis.specs.openapi.checks import positive_data_acceptance
@@ -53,18 +55,43 @@ schema.app = app
 @schema.parametrize()
 # Case is generic over a 4-parameter operation type; spelling it out adds nothing here.
 def test_the_gateway_matches_its_contract(case: Case) -> None:  # type: ignore[type-arg]
-    # Unique tool names is the one request rule JSON Schema can't express (the contract
-    # states it in words). A body that repeats a name matches the schema, yet rejecting it
-    # is correct, so the "valid data is accepted" check doesn't apply to it.
+    # Some request rules can't be written in JSON Schema, so the contract states them in
+    # words. A body that breaks one matches the schema, yet rejecting it is correct, so the
+    # "valid data is accepted" check doesn't apply to it.
     excluded: list[CheckFunction] = (
-        [positive_data_acceptance] if _repeats_a_tool_name(case.body) else []
+        [positive_data_acceptance] if _breaks_a_rule_stated_in_words(case.body) else []
     )
     case.call_and_validate(excluded_checks=excluded)
 
 
-def _repeats_a_tool_name(body: object) -> bool:
+def _breaks_a_rule_stated_in_words(body: object) -> bool:
+    """Checked with jsonschema itself, not the gateway's code, so the test stays independent."""
     tools = body.get("tools") if isinstance(body, dict) else None
     if not isinstance(tools, list):
         return False
     names = [tool.get("name") for tool in tools if isinstance(tool, dict)]
-    return len(names) != len(set(map(str, names)))
+    if len(names) != len(set(map(str, names))):
+        return True  # tool names must be unique
+    return any(
+        _is_unusable_schema(tool.get("parameters")) for tool in tools if isinstance(tool, dict)
+    )
+
+
+def _is_unusable_schema(parameters: object) -> bool:
+    try:
+        Draft202012Validator.check_schema(parameters)  # type: ignore[arg-type]
+    except SchemaError:
+        return True  # must itself be valid JSON Schema
+    return any(not ref.startswith("#") for ref in _refs(parameters))  # $refs must be local
+
+
+def _refs(value: object) -> Iterator[str]:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in ("$ref", "$dynamicRef") and isinstance(item, str):
+                yield item
+            else:
+                yield from _refs(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _refs(item)

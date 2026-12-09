@@ -310,7 +310,9 @@ components:
           type: object
           description: |
             JSON Schema (draft 2020-12) for the tool's arguments. Must describe an object.
-            The gateway rejects schemas that are not valid JSON Schema.
+            Two rules this contract can only state in words: the schema must itself be
+            valid JSON Schema (e.g. `"then": null` is not), and every `$ref` must point
+            inside it (`#/$defs/...`), never to a URL. The gateway rejects others with 422.
           required: [type]
           properties:
             type:
