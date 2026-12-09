@@ -7,7 +7,15 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
   {
     // ESLint (unlike Prettier) doesn't read .gitignore, so generated and vendored trees are listed here.
-    ignores: ['**/dist/**', '**/coverage/**', 'fixtures/data/**', '.local/**', '**/.venv/**'],
+    ignores: [
+      '**/dist/**',
+      '**/coverage/**',
+      'fixtures/data/**',
+      '.local/**',
+      '**/.venv/**',
+      '**/build/**', // Gradle output, e.g. HTML test reports
+      '**/.gradle/**',
+    ],
   },
 
   js.configs.recommended,

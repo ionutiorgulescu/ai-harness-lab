@@ -2,3 +2,6 @@
 *.png binary
 *.gif binary
 pnpm-lock.yaml linguist-generated=true -diff
+# Gradle wrapper: Windows batch files need CRLF; the wrapper jar is binary.
+*.bat text eol=crlf
+*.jar binary

@@ -100,7 +100,7 @@ docs/                  plan, ADRs, notes
 
 Works today: infrastructure, the market-data snapshot and the contract tooling. The services are added week by week (see the [plan](docs/plan/sprint-plan.md)).
 
-Prerequisites: Node 24 (pnpm comes through `corepack`), Docker and [Ollama](https://ollama.com). Java 25 and [uv](https://docs.astral.sh/uv/) will be needed once the services land.
+Prerequisites: Node 24 (pnpm comes through `corepack`), Docker, [Ollama](https://ollama.com), [uv](https://docs.astral.sh/uv/) (it installs Python 3.14 itself) and JDK 25 (`brew install --cask temurin@25`; the Java build uses it and never downloads one). Gradle needs no install: `services/api/gradlew` fetches the pinned version.
 
 ```bash
 corepack enable && pnpm install
