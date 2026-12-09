@@ -6,6 +6,8 @@ for requests.
 
 from typing import Annotated, Literal
 
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MAX_CONTENT_CHARS = 200_000
@@ -65,14 +67,35 @@ class ToolDefinition(_Strict):
     name: ToolName
     description: Annotated[str, Field(min_length=1, max_length=2000)]
     parameters: dict[str, object]
-    """JSON Schema for the arguments. Its full validity is checked with the tool calls."""
+    """JSON Schema (draft 2020-12) for the arguments, checked when the request arrives."""
 
     @field_validator("parameters")
     @classmethod
-    def _describes_an_object(cls, schema: dict[str, object]) -> dict[str, object]:
+    def _is_a_usable_schema(cls, schema: dict[str, object]) -> dict[str, object]:
         if schema.get("type") != "object":
             raise ValueError('a tool\'s parameters schema must have "type": "object"')
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as exc:
+            raise ValueError(f"not a valid JSON Schema (draft 2020-12): {exc.message}") from None
+        if remote := sorted(_non_local_refs(schema)):
+            # The validator never downloads them, so they could only fail later.
+            raise ValueError(f"only local $ref values (starting with '#') are allowed: {remote}")
         return schema
+
+
+def _non_local_refs(node: object) -> set[str]:
+    """Every `$ref`/`$dynamicRef` in a schema that points outside it."""
+    if isinstance(node, list):
+        return set().union(*map(_non_local_refs, node))
+    if not isinstance(node, dict):
+        return set()
+    found = {
+        value
+        for key, value in node.items()
+        if key in ("$ref", "$dynamicRef") and isinstance(value, str) and not value.startswith("#")
+    }
+    return found.union(*map(_non_local_refs, node.values()))
 
 
 class ChatOptions(_Strict):

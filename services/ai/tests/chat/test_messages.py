@@ -61,3 +61,31 @@ def test_options_are_bounded_and_immutable() -> None:
     options = ChatOptions()
     with pytest.raises(ValidationError):
         options.think = True  # type: ignore[misc]
+
+
+def test_tool_parameters_must_be_a_valid_json_schema() -> None:
+    with pytest.raises(ValidationError, match="not a valid JSON Schema"):
+        ToolDefinition(
+            name="t",
+            description="x",
+            parameters={"type": "object", "properties": {"n": {"type": "integr"}}},
+        )
+
+
+def test_tool_parameters_may_only_use_local_refs() -> None:
+    local = {
+        "type": "object",
+        "$defs": {"symbol": {"type": "string"}},
+        "properties": {"symbol": {"$ref": "#/$defs/symbol"}},
+    }
+    ToolDefinition(name="t", description="x", parameters=local)  # accepted
+
+    with pytest.raises(ValidationError, match=r"only local \$ref.*https://example.com/s.json"):
+        ToolDefinition(
+            name="t",
+            description="x",
+            parameters={
+                "type": "object",
+                "properties": {"s": {"prefixItems": [{"$ref": "https://example.com/s.json"}]}},
+            },
+        )

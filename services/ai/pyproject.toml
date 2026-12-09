@@ -10,6 +10,7 @@ classifiers = ["Private :: Do Not Upload"] # PyPI rejects uploads with this clas
 dependencies = [
     "fastapi>=0.165.2",
     "httpx2>=2.18.1",
+    "jsonschema>=4.26.0",
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
     "uvicorn>=0.56.0",
@@ -25,6 +26,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 # --- Ruff: linter + formatter (ESLint + Prettier in one tool) ---------------------------
@@ -80,6 +82,7 @@ layers = [
     "ai_gateway.__main__",              # entrypoint
     "ai_gateway.app",                   # composition root: wires everything
     "ai_gateway.api",                   # HTTP layer
+    "ai_gateway.tool_calls",            # checking what the model proposed
     "ai_gateway.providers",             # talking to models
     "ai_gateway.chat",                  # the conversation vocabulary
     "ai_gateway.config | ai_gateway.log", # app-wide, independent of each other
@@ -88,5 +91,5 @@ layers = [
 [[tool.importlinter.contracts]]
 name = "Only the HTTP layer and the composition root know about the web framework"
 type = "forbidden"
-source_modules = ["ai_gateway.providers", "ai_gateway.chat", "ai_gateway.config", "ai_gateway.log"]
+source_modules = ["ai_gateway.tool_calls", "ai_gateway.providers", "ai_gateway.chat", "ai_gateway.config", "ai_gateway.log"]
 forbidden_modules = ["fastapi", "starlette", "uvicorn"]
