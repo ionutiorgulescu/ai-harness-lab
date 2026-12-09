@@ -28,10 +28,16 @@ class FakeProvider:
         self,
         script: Iterable[ModelReply | Exception] = (),
         models: Sequence[ModelInfo] = (),
+        ready_error: Exception | None = None,
     ) -> None:
         self._script = deque(script)
-        self._models = list(models)
+        self.models = list(models)  # what list_models returns; tests may change it
+        self.ready_error = ready_error  # raised by check_ready, to simulate a model server down
         self.calls: list[ModelCall] = []
+
+    def will_reply(self, *items: ModelReply | Exception) -> None:
+        """Add replies (or errors to raise) to the end of the script."""
+        self._script.extend(items)
 
     async def chat(self, call: ModelCall) -> ModelReply:
         self.calls.append(call)
@@ -43,10 +49,11 @@ class FakeProvider:
         return item
 
     async def list_models(self) -> list[ModelInfo]:
-        return list(self._models)
+        return list(self.models)
 
     async def check_ready(self) -> None:
-        return None
+        if self.ready_error is not None:
+            raise self.ready_error
 
 
 def scripted_reply(

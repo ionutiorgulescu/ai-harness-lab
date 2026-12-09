@@ -8,9 +8,11 @@ import pytest
 import structlog
 from fastapi.testclient import TestClient
 
+from ai_gateway.api.dependencies import get_provider
 from ai_gateway.app import create_app
 from ai_gateway.config import Settings
 from ai_gateway.log import configure_logging
+from ai_gateway.providers.fake import FakeProvider
 from tests.support import LogLines, parse_json_lines
 
 
@@ -38,12 +40,21 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def client(settings: Settings) -> Iterator[TestClient]:
-    """A test client for an app built with default settings.
+def fake_provider() -> FakeProvider:
+    """The provider the `client` app uses. Script its replies in the test."""
+    return FakeProvider()
 
-    `with` runs the app's lifespan (start-up and shutdown), like the real server.
+
+@pytest.fixture
+def client(settings: Settings, fake_provider: FakeProvider) -> Iterator[TestClient]:
+    """A test client for an app built with default settings, talking to `fake_provider`.
+
+    `with` runs the app's lifespan (start-up and shutdown), like the real server. The
+    override replaces the injected provider, like NestJS's `overrideProvider`.
     """
-    with TestClient(create_app(settings)) as client:
+    app = create_app(settings)
+    app.dependency_overrides[get_provider] = lambda: fake_provider
+    with TestClient(app) as client:
         yield client
 
 

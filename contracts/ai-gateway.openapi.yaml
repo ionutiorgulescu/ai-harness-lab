@@ -133,7 +133,9 @@ components:
       name: traceparent
       in: header
       required: false
-      description: W3C Trace Context header. Its trace ID is added to every log line.
+      description: |
+        W3C Trace Context header. Its trace ID is added to every log line. A malformed
+        value is ignored, not rejected: tracing never fails a request.
       schema:
         type: string
         pattern: '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
@@ -142,7 +144,7 @@ components:
       name: x-run-id
       in: header
       required: false
-      description: The agent run this call belongs to, for logs.
+      description: The agent run this call belongs to, for logs. A malformed value is ignored.
       schema:
         type: string
         maxLength: 64

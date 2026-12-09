@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from ai_gateway.app import create_app
 from ai_gateway.config import Settings
+from ai_gateway.providers.ollama import OllamaProvider
 from tests.support import LogLines
 
 
@@ -17,3 +18,10 @@ def test_logs_start_up_and_shutdown(settings: Settings, json_logs: LogLines) -> 
 
     events = [line["event"] for line in json_logs() if line["logger"] == "ai_gateway.app"]
     assert events == ["gateway started", "gateway stopped"]
+
+
+def test_start_up_creates_the_ollama_provider(settings: Settings) -> None:
+    app = create_app(settings)
+
+    with TestClient(app):
+        assert isinstance(app.state.provider, OllamaProvider)
