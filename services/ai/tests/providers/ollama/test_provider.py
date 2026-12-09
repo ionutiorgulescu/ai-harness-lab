@@ -1,0 +1,124 @@
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+
+import httpx2
+import pytest
+
+from ai_gateway.chat.messages import UserMessage
+from ai_gateway.providers.base import (
+    ModelCall,
+    ModelNotFoundError,
+    ModelProvider,
+    ModelResponseError,
+    ModelTimeoutError,
+    ModelUnavailableError,
+)
+from ai_gateway.providers.ollama import OllamaProvider, create_ollama_client
+
+from .samples import MODEL_LIST, MODEL_NOT_FOUND, TOOL_CALL_REPLY
+
+pytestmark = pytest.mark.anyio
+
+type Handler = Callable[[httpx2.Request], httpx2.Response]
+
+CALL = ModelCall(model="qwen3:8b", messages=[UserMessage(role="user", content="Price of KO?")])
+
+
+@asynccontextmanager
+async def ollama_answering(handler: Handler) -> AsyncIterator[OllamaProvider]:
+    """An OllamaProvider whose HTTP requests are answered by `handler`, not a server."""
+    transport = httpx2.MockTransport(handler)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://ollama.test") as client:
+        yield OllamaProvider(client)
+
+
+def raising(error: Exception) -> Handler:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise error
+
+    return handler
+
+
+async def test_chat_posts_to_ollama_and_parses_the_reply() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return httpx2.Response(200, content=TOOL_CALL_REPLY)
+
+    async with ollama_answering(handler) as provider:
+        reply = await provider.chat(CALL)
+
+    [request] = requests
+    assert (request.method, request.url.path) == ("POST", "/api/chat")
+    assert b'"model":"qwen3:8b"' in request.content
+    assert reply.tool_calls[0].name == "get_quote"
+
+
+async def test_a_missing_model_is_model_not_found() -> None:
+    async with ollama_answering(lambda _: httpx2.Response(404, content=MODEL_NOT_FOUND)) as p:
+        with pytest.raises(ModelNotFoundError) as caught:
+            await p.chat(CALL)
+
+    assert caught.value.model == "qwen3:8b"
+
+
+async def test_other_http_errors_carry_ollamas_message() -> None:
+    body = b'{"error":"json: cannot unmarshal string"}'
+    async with ollama_answering(lambda _: httpx2.Response(400, content=body)) as provider:
+        with pytest.raises(ModelResponseError, match="HTTP 400: json: cannot unmarshal string"):
+            await provider.chat(CALL)
+
+
+@pytest.mark.parametrize(
+    ("network_error", "expected"),
+    [
+        (httpx2.ConnectError("refused"), ModelUnavailableError),
+        (httpx2.ConnectTimeout("slow connect"), ModelUnavailableError),
+        (httpx2.ReadTimeout("slow model"), ModelTimeoutError),
+        (httpx2.RemoteProtocolError("dropped"), ModelUnavailableError),
+    ],
+)
+async def test_network_failures_become_provider_errors(
+    network_error: Exception, expected: type[Exception]
+) -> None:
+    async with ollama_answering(raising(network_error)) as provider:
+        with pytest.raises(expected):
+            await provider.chat(CALL)
+
+
+async def test_lists_models() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        assert (request.method, request.url.path) == ("GET", "/api/tags")
+        return httpx2.Response(200, content=MODEL_LIST)
+
+    async with ollama_answering(handler) as provider:
+        models = await provider.list_models()
+
+    assert [model.name for model in models] == ["qwen3:8b"]
+
+
+async def test_ready_when_ollama_answers() -> None:
+    async with ollama_answering(lambda _: httpx2.Response(200, json={"version": "0.40.2"})) as p:
+        await p.check_ready()
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [lambda _: httpx2.Response(500), raising(httpx2.ConnectError("refused"))],
+    ids=["server error", "unreachable"],
+)
+async def test_not_ready_when_ollama_fails(handler: Handler) -> None:
+    async with ollama_answering(handler) as provider:
+        with pytest.raises(ModelUnavailableError):
+            await provider.check_ready()
+
+
+async def test_the_client_is_configured_for_a_local_model_server() -> None:
+    async with create_ollama_client("http://127.0.0.1:11434", timeout_seconds=300) as client:
+        provider: ModelProvider = OllamaProvider(client)  # mypy checks it fits the protocol
+
+        assert provider is not None
+        assert client.timeout.connect == 5.0
+        assert client.timeout.read == 300
+        assert client.trust_env is False
