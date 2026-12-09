@@ -2,7 +2,8 @@
 
 Java control plane: runs agents, executes tools and enforces policy. It calls the Python
 model gateway ([`services/ai`](../ai)) for every model step. See
-[ADR 0008](../../docs/adr/0008-service-split.md) for its role.
+[ADR 0008](../../docs/adr/0008-service-split.md) for its role and
+[ADR 0012](../../docs/adr/0012-java-service-foundations.md) for how it is built.
 
 | Module | Contents                                                       |
 | ------ | -------------------------------------------------------------- |
@@ -59,11 +60,20 @@ All run inside `./gradlew check`, configured once in
 [`build-logic`](build-logic/src/main/kotlin/harness.java-conventions.gradle.kts) for every module.
 Any finding fails the build: compiler warnings are errors (`-Werror`).
 
-| Gate                                         | Catches                                                 | TypeScript equivalent |
-| -------------------------------------------- | ------------------------------------------------------- | --------------------- |
-| Spotless + palantir-java-format              | Unformatted code                                        | Prettier              |
-| [Error Prone](https://errorprone.info)       | Bug patterns at compile time, e.g. `==` between strings | ESLint                |
-| [NullAway](https://github.com/uber/NullAway) | Possible `null` where a value is required               | `strictNullChecks`    |
+| Gate                                         | Catches                                                 | TypeScript equivalent      |
+| -------------------------------------------- | ------------------------------------------------------- | -------------------------- |
+| Spotless + palantir-java-format              | Unformatted code                                        | Prettier                   |
+| [Error Prone](https://errorprone.info)       | Bug patterns at compile time, e.g. `==` between strings | ESLint                     |
+| [NullAway](https://github.com/uber/NullAway) | Possible `null` where a value is required               | `strictNullChecks`         |
+| [ArchUnit](https://www.archunit.org) tests   | Broken module boundaries and house rules                | `eslint-plugin-boundaries` |
+
+**Core stays plain Java.** `core` may use only the JDK, JSpecify and itself. Two guards
+enforce it: a build rule in [`core/build.gradle.kts`](core/build.gradle.kts) fails as soon as
+any Spring library would reach `core` (even through another library), and
+[`CoreArchitectureTest`](core/src/test/java/lab/aiharness/core/CoreArchitectureTest.java)
+checks what the compiled code actually uses. In `app`,
+[`AppArchitectureTest`](app/src/test/java/lab/aiharness/app/AppArchitectureTest.java) requires
+constructor injection, validated record settings, and logging through the logger.
 
 **Null safety.** In our packages every type is non-null by default. A value that may be
 absent is marked with JSpecify's `@Nullable` (`org.jspecify.annotations.Nullable`), and

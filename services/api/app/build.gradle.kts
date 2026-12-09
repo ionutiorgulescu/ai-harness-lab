@@ -13,4 +13,5 @@ dependencies {
     implementation(libs.spring.boot.starter.validation) // Bean Validation, used on configuration
 
     testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.archunit)
 }
