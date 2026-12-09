@@ -13,18 +13,21 @@ def test_defaults_match_the_local_setup() -> None:
     assert settings.ai_gateway_port == 8100
     assert str(settings.ollama_base_url) == "http://127.0.0.1:11434/"
     assert settings.ollama_model == "qwen3:8b"
+    assert settings.ollama_context_length == 16_384  # as in scripts/ollama-serve.sh
 
 
 def test_reads_and_converts_environment_variables(clean_env: pytest.MonkeyPatch) -> None:
     clean_env.setenv("AI_GATEWAY_PORT", "9000")
     clean_env.setenv("OLLAMA_MODEL", "qwen3.8:27b")
     clean_env.setenv("OLLAMA_TIMEOUT_SECONDS", "2.5")
+    clean_env.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
 
     settings = load_settings()
 
     assert settings.ai_gateway_port == 9000  # the string "9000" becomes an int
     assert settings.ollama_model == "qwen3.8:27b"
     assert settings.ollama_timeout_seconds == 2.5
+    assert settings.ollama_context_length == 32_768
 
 
 def test_ignores_other_services_variables(clean_env: pytest.MonkeyPatch) -> None:

@@ -16,6 +16,8 @@ export OLLAMA_FLASH_ATTENTION="${OLLAMA_FLASH_ATTENTION:-1}"
 # 8-bit KV cache: roughly halves context memory with negligible quality loss.
 export OLLAMA_KV_CACHE_TYPE="${OLLAMA_KV_CACHE_TYPE:-q8_0}"
 # Default context window. Agent runs compact their context (block 3.2), so 16K is enough.
+# The AI gateway sends the same value (its OLLAMA_CONTEXT_LENGTH) with every call; keep
+# them equal, or Ollama reloads the model to switch sizes.
 export OLLAMA_CONTEXT_LENGTH="${OLLAMA_CONTEXT_LENGTH:-16384}"
 
 exec ollama serve

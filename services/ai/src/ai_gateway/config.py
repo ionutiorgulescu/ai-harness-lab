@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     ollama_model: str = Field(default="qwen3:8b", min_length=1)
     # Generous: the 27B eval model can take minutes on its first call (ADR 0007).
     ollama_timeout_seconds: float = Field(default=300, gt=0)
+    # Tokens the model sees at once: prompt plus reply. Sent with every call, so the gateway,
+    # not the Ollama server's default, decides it; the same variable name as Ollama's own.
+    ollama_context_length: int = Field(default=16_384, ge=2_048, le=131_072)
 
     @property
     def python_log_level(self) -> int:

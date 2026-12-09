@@ -73,6 +73,41 @@ def test_passes_the_request_to_the_provider(
     assert call.options == ChatOptions(temperature=0, max_tokens=50)
 
 
+def test_without_max_tokens_the_reply_gets_the_room_left(
+    client: TestClient, fake_provider: FakeProvider
+) -> None:
+    fake_provider.window = 100  # the fake counts one token per word: "Hello" is 1
+    fake_provider.will_reply(REPLY)
+
+    client.post("/v1/chat", json=HELLO)
+
+    [call] = fake_provider.calls
+    assert call.options.max_tokens == 99
+
+
+def test_a_conversation_that_does_not_fit_is_a_422_problem(
+    client: TestClient, fake_provider: FakeProvider
+) -> None:
+    fake_provider.window = 10
+    body = {"messages": [{"role": "user", "content": "one two three four"}]}
+
+    response = client.post("/v1/chat", json=body | {"options": {"max_tokens": 7}})
+
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json() == {
+        "type": "urn:ai-gateway:problem:context-overflow",
+        "title": "Context overflow",
+        "status": 422,
+        "detail": "The prompt is 4 tokens of the model's 10, which leaves no room for a reply "
+        "of 7.",
+        "prompt_tokens": 4,
+        "max_tokens": 7,
+        "context_window": 10,
+    }
+    assert fake_provider.calls == []  # the model is never called
+
+
 def test_the_request_can_choose_the_model(client: TestClient, fake_provider: FakeProvider) -> None:
     fake_provider.will_reply(REPLY)
 

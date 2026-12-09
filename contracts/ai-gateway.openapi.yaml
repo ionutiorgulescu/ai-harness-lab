@@ -38,6 +38,8 @@ security: []
 tags:
   - name: chat
     description: Model calls
+  - name: tokens
+    description: Token counting
   - name: models
     description: Available models
   - name: health
@@ -53,6 +55,12 @@ paths:
         One model call, without streaming. The response contains the assistant's text,
         its valid tool calls (arguments checked against each tool's `parameters` schema,
         after simple repairs), and the tool calls that could not be made valid.
+
+        Before calling the model, the gateway counts the prompt's tokens. If the prompt
+        plus `max_tokens` doesn't fit in the model's context window, the call is refused
+        with a `context-overflow` problem instead of letting the model silently lose the
+        start of the conversation. Without `max_tokens`, the reply is limited to the room
+        left. Models whose tokens can't be counted exactly are not checked.
       parameters:
         - $ref: '#/components/parameters/Traceparent'
         - $ref: '#/components/parameters/RunId'
@@ -72,7 +80,44 @@ paths:
         '404':
           $ref: '#/components/responses/ModelNotFound'
         '422':
-          $ref: '#/components/responses/InvalidRequest'
+          $ref: '#/components/responses/ChatUnprocessable'
+        '502':
+          $ref: '#/components/responses/ModelError'
+        '503':
+          $ref: '#/components/responses/ModelUnavailable'
+        '504':
+          $ref: '#/components/responses/ModelTimeout'
+
+  /v1/tokens/count:
+    post:
+      operationId: countTokens
+      tags: [tokens]
+      summary: Count the prompt tokens of a chat request, without calling the model
+      description: |
+        Takes the same body as `/v1/chat` and returns how many tokens its prompt is, as the
+        model will read it (messages, tools and the chat template). The count is exact,
+        made with the model's own tokenizer; a model that can't be counted exactly gets a
+        `token-counting-unsupported` problem, never an estimate. The agent uses it to
+        decide when to compact a conversation.
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+      responses:
+        '200':
+          description: The prompt's size and the model's context window.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenCount'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '422':
+          $ref: '#/components/responses/CountUnprocessable'
         '502':
           $ref: '#/components/responses/ModelError'
         '503':
@@ -293,7 +338,9 @@ components:
           type: integer
           minimum: 1
           maximum: 32768
-          description: Upper bound on generated tokens.
+          description: |
+            Upper bound on generated tokens. The prompt plus this must fit in the model's
+            context window. If left out, the reply may use all the room left.
         seed:
           type: integer
           description: Makes sampling repeatable for evals.
@@ -471,6 +518,20 @@ components:
         version:
           type: string
 
+    TokenCount:
+      type: object
+      required: [model, prompt_tokens, context_window]
+      properties:
+        model:
+          type: string
+        prompt_tokens:
+          type: integer
+          minimum: 0
+        context_window:
+          type: integer
+          minimum: 1
+          description: Tokens the model sees at once; the prompt plus the reply must fit.
+
     # --- Errors ------------------------------------------------------------------------
     Problem:
       type: object
@@ -494,21 +555,58 @@ components:
           description: For `invalid-request`, one entry per invalid field.
           items:
             $ref: '#/components/schemas/ValidationIssue'
+        prompt_tokens:
+          type: integer
+          description: For `context-overflow`, the prompt's size in tokens.
+        max_tokens:
+          type: integer
+          description: For `context-overflow`, the reply size asked for, if any.
+        context_window:
+          type: integer
+          description: For `context-overflow`, the model's context window in tokens.
 
   responses:
-    InvalidRequest:
-      description: The request body or headers don't match this contract.
+    ChatUnprocessable:
+      description: |
+        The request can't be processed; `type` says why:
+        `invalid-request` (the body or headers don't match this contract) or
+        `context-overflow` (the conversation doesn't fit in the model's context window:
+        shorten it, or ask for a smaller `max_tokens`).
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-          example:
-            type: urn:ai-gateway:problem:invalid-request
-            title: Invalid request
-            status: 422
-            errors:
-              - path: /messages
-                message: should have at least 1 item
+          examples:
+            invalidRequest:
+              $ref: '#/components/examples/InvalidRequest'
+            contextOverflow:
+              value:
+                type: urn:ai-gateway:problem:context-overflow
+                title: Context overflow
+                status: 422
+                detail: The prompt is 16000 tokens of the model's 16384, which leaves no room for a reply of 1024.
+                prompt_tokens: 16000
+                max_tokens: 1024
+                context_window: 16384
+    CountUnprocessable:
+      description: |
+        The request can't be processed; `type` says why:
+        `invalid-request` (the body or headers don't match this contract) or
+        `token-counting-unsupported` (the gateway can't reproduce this model's tokenizer
+        or chat template exactly).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            invalidRequest:
+              $ref: '#/components/examples/InvalidRequest'
+            countingUnsupported:
+              value:
+                type: urn:ai-gateway:problem:token-counting-unsupported
+                title: Token counting unsupported
+                status: 422
+                detail: "Can't count tokens for 'qwen3.8:27b': its chat template is not supported."
     ModelNotFound:
       description: The requested model is not installed in Ollama.
       content:
@@ -550,3 +648,13 @@ components:
             type: urn:ai-gateway:problem:model-timeout
             title: Model timeout
             status: 504
+
+  examples:
+    InvalidRequest:
+      value:
+        type: urn:ai-gateway:problem:invalid-request
+        title: Invalid request
+        status: 422
+        errors:
+          - path: /messages
+            message: should have at least 1 item

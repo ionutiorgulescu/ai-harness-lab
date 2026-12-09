@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ai_gateway.api.dependencies import ProviderDep, SettingsDep
 from ai_gateway.chat.messages import ChatOptions, Message, NotNull, ToolCall, ToolDefinition
+from ai_gateway.context_guard import fit_to_context
 from ai_gateway.log import get_logger
 from ai_gateway.providers.base import ModelCall, ModelReply, Timings, Usage
 from ai_gateway.tool_calls import CheckedToolCalls, InvalidToolCall, check_tool_calls
@@ -31,6 +32,14 @@ class ChatRequest(BaseModel):
         if duplicates := sorted({name for name in names if names.count(name) > 1}):
             raise ValueError(f"tool names must be unique; repeated: {duplicates}")
         return tools
+
+    def to_call(self, default_model: str) -> ModelCall:
+        return ModelCall(
+            model=self.model or default_model,
+            messages=self.messages,
+            tools=self.tools,
+            options=self.options,
+        )
 
 
 class ReplyMessage(BaseModel):
@@ -60,13 +69,9 @@ def _valid_run_id(
 
 @router.post("/chat", dependencies=[Depends(_valid_run_id)])
 async def chat(request: ChatRequest, provider: ProviderDep, settings: SettingsDep) -> ChatResponse:
-    call = ModelCall(
-        model=request.model or settings.ollama_model,
-        messages=request.messages,
-        tools=request.tools,
-        options=request.options,
-    )
-    reply = await provider.chat(call)  # a ProviderError becomes a problem response
+    # Raises ContextOverflowError if it can't fit; every error becomes a problem response.
+    call = await fit_to_context(request.to_call(settings.ollama_model), provider)
+    reply = await provider.chat(call)
     checked = check_tool_calls(reply.tool_calls, request.tools)
     _log_call(reply, checked)
     return ChatResponse(

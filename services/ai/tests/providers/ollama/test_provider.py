@@ -131,7 +131,23 @@ async def test_the_client_is_configured_for_a_local_model_server() -> None:
         assert client.trust_env is False
 
 
-# --- Token counting ----------------------------------------------------------------------
+# --- Context window and token counting ----------------------------------------------------
+
+
+async def test_sends_its_context_length_with_every_call() -> None:
+    sent: list[bytes] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.content)
+        return httpx2.Response(200, content=TOOL_CALL_REPLY)
+
+    transport = httpx2.MockTransport(handler)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://ollama.test") as client:
+        provider = OllamaProvider(client, context_length=8192)
+        await provider.chat(CALL)
+
+    assert provider.context_window("any-model") == 8192
+    assert b'"num_ctx":8192' in sent[0]
 
 
 async def test_counts_tokens_with_the_models_own_tokenizer() -> None:

@@ -33,6 +33,12 @@ class AnsweringProvider:
     async def list_models(self) -> list[ModelInfo]:
         return [ModelInfo("qwen3:8b", 5_225_388_164, "Q4_K_M", ("completion", "tools"))]
 
+    def context_window(self, model: str) -> int:
+        return 1_000_000  # big enough for any generated conversation
+
+    async def count_tokens(self, call: ModelCall) -> int:
+        return len(call.messages)
+
     async def check_ready(self) -> None:
         return None
 

@@ -31,13 +31,13 @@ type JsonObject = dict[str, object]
 # --- Requests: our types -> Ollama JSON ---------------------------------------------------
 
 
-def chat_request(call: ModelCall) -> JsonObject:
+def chat_request(call: ModelCall, context_length: int) -> JsonObject:
     request: JsonObject = {
         "model": call.model,
         "messages": _messages(call.messages),
         "stream": False,  # one JSON response; streaming comes later
         "think": call.options.think,
-        "options": _options(call.options),
+        "options": _options(call.options, context_length),
     }
     if call.tools:
         request["tools"] = [_tool(tool) for tool in call.tools]
@@ -64,8 +64,11 @@ def _messages(messages: Sequence[Message]) -> list[JsonObject]:
     return converted
 
 
-def _options(options: ChatOptions) -> JsonObject:
+def _options(options: ChatOptions, context_length: int) -> JsonObject:
     values = {
+        # Always sent: past it Ollama silently drops tokens instead of failing. The same value
+        # on every call also avoids reloading the model, which a change of num_ctx triggers.
+        "num_ctx": context_length,
         "temperature": options.temperature,
         "num_predict": options.max_tokens,  # Ollama's name for the output token limit
         "seed": options.seed,

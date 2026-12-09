@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
+from ai_gateway.context_guard import ContextOverflowError
 from ai_gateway.log import get_logger
 from ai_gateway.providers.base import (
     ModelNotFoundError,
@@ -21,6 +22,7 @@ from ai_gateway.providers.base import (
     ModelTimeoutError,
     ModelUnavailableError,
     ProviderError,
+    TokenCountingUnsupportedError,
 )
 from ai_gateway.tool_calls import ValidationIssue
 from ai_gateway.tool_calls.repair import json_pointer
@@ -36,6 +38,10 @@ class Problem(BaseModel):
     status: int
     detail: str | None = Field(default=None, exclude_if=lambda value: value is None)
     errors: list[ValidationIssue] | None = Field(default=None, exclude_if=lambda v: v is None)
+    # context-overflow only (RFC 9457 "extension members"): the numbers behind the refusal.
+    prompt_tokens: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    max_tokens: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    context_window: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +57,9 @@ _PROVIDER_PROBLEMS: dict[type[ProviderError], _Kind] = {
     ModelUnavailableError: _Kind("model-unavailable", "Model unavailable", 503),
     ModelTimeoutError: _Kind("model-timeout", "Model timeout", 504),
     ModelResponseError: _Kind("model-error", "Model error", 502, show_detail=False),
+    TokenCountingUnsupportedError: _Kind(
+        "token-counting-unsupported", "Token counting unsupported", 422
+    ),
 }
 _UNKNOWN_PROVIDER_ERROR = _Kind("model-error", "Model error", 502, show_detail=False)
 
@@ -58,6 +67,7 @@ _UNKNOWN_PROVIDER_ERROR = _Kind("model-error", "Model error", 502, show_detail=F
 def install_problem_handlers(app: FastAPI) -> None:
     # `app.exception_handler(X)` lets each handler take its own exception type.
     app.exception_handler(ProviderError)(_provider_error)
+    app.exception_handler(ContextOverflowError)(_context_overflow)
     app.exception_handler(RequestValidationError)(_invalid_request)
     app.exception_handler(HTTPException)(_http_error)  # unknown route, wrong method
     app.exception_handler(Exception)(_unexpected_error)
@@ -75,13 +85,29 @@ def problem_response(problem: Problem, headers: Mapping[str, str] | None = None)
 async def _provider_error(_request: Request, exc: ProviderError) -> JSONResponse:
     kind = _PROVIDER_PROBLEMS.get(type(exc), _UNKNOWN_PROVIDER_ERROR)
     # The full message goes to our logs only; the response gets it when it is safe to show.
-    log.warning("model call failed", problem=kind.slug, error=str(exc))
+    log.warning("provider error", problem=kind.slug, error=str(exc))
     return problem_response(
         Problem(
             type=f"urn:ai-gateway:problem:{kind.slug}",
             title=kind.title,
             status=kind.status,
             detail=str(exc) if kind.show_detail else None,
+        )
+    )
+
+
+async def _context_overflow(_request: Request, exc: ContextOverflowError) -> JSONResponse:
+    budget = exc.budget
+    log.info("context overflow", prompt_tokens=budget.prompt_tokens, room=budget.room)
+    return problem_response(
+        Problem(
+            type="urn:ai-gateway:problem:context-overflow",
+            title="Context overflow",
+            status=422,
+            detail=str(exc),
+            prompt_tokens=budget.prompt_tokens,
+            max_tokens=budget.max_tokens,
+            context_window=budget.context_window,
         )
     )
 

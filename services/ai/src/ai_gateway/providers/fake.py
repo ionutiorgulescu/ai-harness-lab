@@ -29,11 +29,14 @@ class FakeProvider:
         script: Iterable[ModelReply | Exception] = (),
         models: Sequence[ModelInfo] = (),
         ready_error: Exception | None = None,
+        context_window: int = 16_384,
     ) -> None:
         self._script = deque(script)
         self.models = list(models)  # what list_models returns; tests may change it
         self.ready_error = ready_error  # raised by check_ready, to simulate a model server down
         self.calls: list[ModelCall] = []
+        self.window = context_window  # what context_window returns; tests may change it
+        self.count_error: Exception | None = None  # raised by count_tokens when set
 
     def will_reply(self, *items: ModelReply | Exception) -> None:
         """Add replies (or errors to raise) to the end of the script."""
@@ -51,8 +54,13 @@ class FakeProvider:
     async def list_models(self) -> list[ModelInfo]:
         return list(self.models)
 
+    def context_window(self, model: str) -> int:
+        return self.window
+
     async def count_tokens(self, call: ModelCall) -> int:
         """Deterministic stand-in: one token per whitespace-separated word."""
+        if self.count_error is not None:
+            raise self.count_error
         return sum(len(message.content.split()) for message in call.messages)
 
     async def check_ready(self) -> None:

@@ -43,7 +43,7 @@ def test_builds_a_chat_request_in_ollamas_format() -> None:
         options=ChatOptions(temperature=0, max_tokens=200),
     )
 
-    assert chat_request(call) == {
+    assert chat_request(call, context_length=8192) == {
         "model": "qwen3:8b",
         "messages": [
             {"role": "system", "content": "Be brief."},
@@ -64,7 +64,8 @@ def test_builds_a_chat_request_in_ollamas_format() -> None:
         ],
         "stream": False,
         "think": False,
-        "options": {"temperature": 0, "num_predict": 200},  # unset options are left out
+        # Unset options are left out; the context length is always sent.
+        "options": {"num_ctx": 8192, "temperature": 0, "num_predict": 200},
         "tools": [
             {
                 "type": "function",
@@ -81,10 +82,10 @@ def test_builds_a_chat_request_in_ollamas_format() -> None:
 def test_leaves_out_tools_when_there_are_none() -> None:
     call = ModelCall(model="m", messages=[UserMessage(role="user", content="hi")])
 
-    request = chat_request(call)
+    request = chat_request(call, context_length=8192)
 
     assert "tools" not in request
-    assert request["options"] == {}
+    assert request["options"] == {"num_ctx": 8192}
 
 
 def test_parses_a_tool_call_reply() -> None:

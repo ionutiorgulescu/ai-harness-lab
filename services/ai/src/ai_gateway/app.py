@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 import ai_gateway
-from ai_gateway.api import chat, health, models
+from ai_gateway.api import chat, health, models, tokens
 from ai_gateway.api.middleware import log_requests
 from ai_gateway.api.problems import install_problem_handlers
 from ai_gateway.config import Settings
@@ -27,7 +27,8 @@ def create_app(settings: Settings) -> FastAPI:
         async with create_ollama_client(
             str(settings.ollama_base_url), settings.ollama_timeout_seconds
         ) as client:
-            app.state.provider = OllamaProvider(client)  # injected via api/dependencies.py
+            # Injected via api/dependencies.py.
+            app.state.provider = OllamaProvider(client, settings.ollama_context_length)
             log.info(
                 "gateway started",
                 version=ai_gateway.__version__,
@@ -48,6 +49,6 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.settings = settings
     app.middleware("http")(log_requests)
     install_problem_handlers(app)
-    for module in (chat, models, health):
+    for module in (chat, tokens, models, health):
         app.include_router(module.router)
     return app

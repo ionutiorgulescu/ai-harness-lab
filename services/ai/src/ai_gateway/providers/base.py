@@ -76,6 +76,10 @@ class ModelProvider(Protocol):
         """Return if the provider can take calls, raise ModelUnavailableError if not."""
         ...
 
+    def context_window(self, model: str) -> int:
+        """Tokens the model sees at once: prompt plus reply."""
+        ...
+
     async def count_tokens(self, call: ModelCall) -> int:
         """The prompt tokens `chat(call)` would use: the messages and tools as the model
         reads them. Raises TokenCountingUnsupportedError if this model can't be counted."""
