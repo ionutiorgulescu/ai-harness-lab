@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
     commit-message:
       prefix: build
@@ -23,6 +26,9 @@ updates:
     directory: /services/ai
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
     commit-message:
       prefix: build
@@ -37,6 +43,9 @@ updates:
     directory: /services/ai
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     commit-message:
       prefix: build
 
@@ -44,5 +53,22 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
     commit-message:
       prefix: ci
+
+  # Java service: the version catalog (services/api/gradle/libs.versions.toml), the plugins in
+  # build-logic, and the Gradle wrapper.
+  - package-ecosystem: gradle
+    directory: /services/api
+    schedule:
+      interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
