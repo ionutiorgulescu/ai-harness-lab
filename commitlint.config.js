@@ -10,6 +10,7 @@ export default {
       [
         'api', // services/api — Java control plane
         'ai', // services/ai — Python model gateway
+        'sandbox', // services/sandbox — the image the agent's code runs in
         'web', // apps/web — React UI
         'market-data', // packages/market-data — snapshot downloader and contract
         'contracts', // contracts/ — OpenAPI and JSON Schema files

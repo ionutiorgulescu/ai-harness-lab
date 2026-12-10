@@ -30,6 +30,7 @@ jobs:
       contents: read
       pull-requests: read # lets the filter list PR files through the API
     outputs:
+      sandbox: ${{ steps.filter.outputs.sandbox }}
       typescript: ${{ steps.filter.outputs.typescript }}
       java: ${{ steps.filter.outputs.java }}
       ai: ${{ steps.filter.outputs.ai }}
@@ -70,6 +71,9 @@ jobs:
               - *workflow
               - *contracts
               - services/ai/**
+            sandbox:
+              - *workflow
+              - services/sandbox/**
             lambdas:
               - *workflow
               - lambdas/**
@@ -228,6 +232,18 @@ jobs:
           docker logs ai-gateway
           exit 1
 
+  sandbox-image:
+    name: Sandbox — build image and check its locks
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.sandbox == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Builds the image, then runs smoke/check.py in it under the runner's locks: the
+      # libraries work, and the network, the filesystem and root are out of reach (ADR 0014).
+      - run: services/sandbox/smoke/run.sh
+
   infra:
     name: Infrastructure — validate Compose file
     needs: changes
@@ -275,7 +291,20 @@ jobs:
     name: CI passed
     if: always()
     needs:
-      [changes, format, typescript, java, java-image, e2e, ai, ai-image, infra, commitlint, secrets]
+      [
+        changes,
+        format,
+        typescript,
+        java,
+        java-image,
+        e2e,
+        ai,
+        ai-image,
+        sandbox-image,
+        infra,
+        commitlint,
+        secrets,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

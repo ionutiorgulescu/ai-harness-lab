@@ -184,7 +184,7 @@ infra/  scripts/  fixtures/  docs/
 | Step queue      | **Proposed:** Postgres `SKIP LOCKED` job table (enqueue in the same transaction as the state change, no dual write) vs RabbitMQ — decided with a short spike | 0013 (block 4.1)  |
 | Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006              |
 | Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                              | 0003, 0007 (done) |
-| Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                               | block 3.3         |
+| Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                               | 0014 (block 3.3)  |
 
 ---
 

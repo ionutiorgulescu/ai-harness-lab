@@ -1,0 +1,20 @@
+[project]
+name = "sandbox"
+version = "0.0.0"
+description = "The Python environment the agent's run_python tool executes code in, inside a locked-down container."
+readme = "README.md"
+license = "MIT"
+# The exact interpreter is pinned in .python-version and by the image's base.
+requires-python = ">=3.14"
+classifiers = ["Private :: Do Not Upload"]
+# Exact versions: what the agent's code can import is part of the tool's contract, so it
+# changes only through a reviewed Dependabot PR. Each was at least 2 weeks old when chosen.
+dependencies = [
+    "matplotlib==3.11.2",
+    "numpy==2.5.5",
+    "pandas==3.1.1",
+]
+
+# Only an environment, no package of its own: uv installs the dependencies and nothing else.
+[tool.uv]
+package = false

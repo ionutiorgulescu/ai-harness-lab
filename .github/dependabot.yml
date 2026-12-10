@@ -53,6 +53,30 @@ updates:
     commit-message:
       prefix: build
 
+  # Sandbox: the libraries the agent's code can import (services/sandbox/uv.lock).
+  - package-ecosystem: uv
+    directory: /services/sandbox
+    schedule:
+      interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+
+  # Base images in services/sandbox/Dockerfile (pinned by digest; Dependabot updates tag and digest).
+  - package-ecosystem: docker
+    directory: /services/sandbox
+    schedule:
+      interval: weekly
+    # Supply-chain rule: only propose releases at least two weeks old.
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: build
+
   # Base images in services/api/Dockerfile (Temurin JDK and JRE, pinned by digest).
   - package-ecosystem: docker
     directory: /services/api

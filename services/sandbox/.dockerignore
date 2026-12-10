@@ -1,0 +1,6 @@
+# Only the lockfile and project file reach the build.
+.venv/
+smoke/
+README.md
+Dockerfile
+.dockerignore
