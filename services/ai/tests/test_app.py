@@ -1,7 +1,11 @@
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 from ai_gateway.app import create_app
-from ai_gateway.config import Settings
+from ai_gateway.config import ConfigError, Settings, load_settings
+from ai_gateway.providers.fake import FakeProvider
 from ai_gateway.providers.ollama import OllamaProvider
 from tests.support import LogLines
 
@@ -37,3 +41,24 @@ def test_start_up_creates_the_ollama_provider(settings: Settings) -> None:
 
     with TestClient(app):
         assert isinstance(app.state.provider, OllamaProvider)
+
+
+def test_the_fake_provider_plays_its_script_over_http(tmp_path: Path) -> None:
+    script = tmp_path / "script.json"
+    script.write_text('[{"content": "Scripted answer."}]')
+    settings = Settings(ai_provider="fake", ai_fake_script=script)
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        assert isinstance(app.state.provider, FakeProvider)
+        response = client.post("/v1/chat", json={"messages": [{"role": "user", "content": "Hi"}]})
+
+    assert response.status_code == 200
+    assert response.json()["message"]["content"] == "Scripted answer."
+
+
+def test_the_fake_provider_needs_a_script(clean_env: pytest.MonkeyPatch) -> None:
+    clean_env.setenv("AI_PROVIDER", "fake")
+
+    with pytest.raises(ConfigError, match="AI_FAKE_SCRIPT is required"):
+        load_settings()

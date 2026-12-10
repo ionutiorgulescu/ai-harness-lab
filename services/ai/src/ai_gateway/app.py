@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -11,6 +12,8 @@ from ai_gateway.api.middleware import log_requests
 from ai_gateway.api.problems import install_problem_handlers
 from ai_gateway.config import Settings
 from ai_gateway.log import get_logger
+from ai_gateway.providers.fake import FakeProvider
+from ai_gateway.providers.fake_script import load_script
 from ai_gateway.providers.ollama import LoadOptions, OllamaProvider, create_ollama_client
 from ai_gateway.warm_up import warm_up_in_background
 
@@ -22,6 +25,10 @@ def create_app(settings: Settings) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if settings.ai_provider == "fake":
+            async with _fake_lifespan(app, settings):
+                yield
+            return
         # Code before `yield` runs at start-up, after it at shutdown (like NestJS
         # onApplicationBootstrap / onApplicationShutdown). `async with` closes the HTTP
         # client, and its open connections to Ollama, when the app stops.
@@ -58,3 +65,20 @@ def create_app(settings: Settings) -> FastAPI:
     for module in (chat, tokens, models, health):
         app.include_router(module.router)
     return app
+
+
+@asynccontextmanager
+async def _fake_lifespan(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """AI_PROVIDER=fake: scripted replies, no Ollama and no warm-up."""
+    script_path = Path(str(settings.ai_fake_script))
+    script = load_script(script_path)
+    app.state.provider = FakeProvider(script)
+    log.info(
+        "gateway started",
+        version=ai_gateway.__version__,
+        provider="fake",
+        script=script_path.name,
+        replies=len(script),
+    )
+    yield
+    log.info("gateway stopped")
