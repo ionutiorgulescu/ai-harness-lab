@@ -362,7 +362,13 @@ components:
 
     ToolStatus:
       type: string
-      enum: [SUCCEEDED, FAILED, INVALID_ARGUMENTS, UNKNOWN_TOOL, CRASHED]
+      enum: [SUCCEEDED, FAILED, INVALID_ARGUMENTS, UNKNOWN_TOOL, CRASHED, DENIED]
+      description: '`DENIED`: the policy refused the call before it ran; `rule` says which check.'
+
+    PolicyRule:
+      type: string
+      description: The policy check that refused a call, for the audit.
+      example: write-budget
 
     Step:
       type: object
@@ -406,6 +412,8 @@ components:
         elapsedMs:
           type: integer
           minimum: 0
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
 
     Usage:
       type: object
@@ -644,6 +652,8 @@ components:
         ms:
           type: integer
           minimum: 0
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
 
     RunFinishedData:
       type: object

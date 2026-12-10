@@ -265,4 +265,17 @@ class RunStoreTest {
                 List.of(),
                 null);
     }
+
+    @Test
+    void a_state_saved_before_denials_existed_still_reads() {
+        StoredRun run = created(midway());
+        // States saved before block 4.2 have no "rule" on their tool calls.
+        jdbc.sql("""
+                        update runs set state = jsonb_set(state, '{current,toolExecutions}',
+                            (select jsonb_agg(e - 'rule') from jsonb_array_elements(state->'current'->'toolExecutions') e))
+                        where id = :id
+                        """).param("id", run.id()).update();
+
+        assertThat(store.find(run.id()).orElseThrow().state()).isEqualTo(run.state());
+    }
 }

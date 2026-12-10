@@ -71,7 +71,10 @@ export function describe(event: RunEvent): { title: string; detail: string; tone
       const d = event.data;
       return {
         title: 'tool.finished',
-        detail: `${d.tool} · ${d.status} · ${d.ms} ms`,
+        detail:
+          d.rule === undefined
+            ? `${d.tool} · ${d.status} · ${d.ms} ms`
+            : `${d.tool} · ${d.status} by ${d.rule}`,
         tone: d.status === 'SUCCEEDED' ? 'tool' : 'bad',
       };
     }

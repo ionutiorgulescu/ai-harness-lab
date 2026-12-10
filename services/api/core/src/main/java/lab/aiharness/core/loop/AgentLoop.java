@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import lab.aiharness.core.conversation.Message;
 import lab.aiharness.core.conversation.SystemMessage;
 import lab.aiharness.core.conversation.ToolCall;
@@ -29,6 +30,11 @@ import lab.aiharness.core.loop.RunResult.Answered;
 import lab.aiharness.core.loop.RunResult.Outcome;
 import lab.aiharness.core.loop.RunResult.Stopped;
 import lab.aiharness.core.loop.ToolExecution.Status;
+import lab.aiharness.core.policy.Decision;
+import lab.aiharness.core.policy.Policy;
+import lab.aiharness.core.policy.ProposedCall;
+import lab.aiharness.core.policy.ProposedCall.EarlierCall;
+import lab.aiharness.core.tool.SideEffect;
 import lab.aiharness.core.tool.Tool;
 import lab.aiharness.core.tool.ToolContext;
 import lab.aiharness.core.tool.ToolResult;
@@ -59,11 +65,22 @@ public final class AgentLoop {
     private final ModelGateway gateway;
     private final LoopLimits limits;
     private final InstantSource clock;
+    private final Policy policy;
 
-    public AgentLoop(ModelGateway gateway, LoopLimits limits, InstantSource clock) {
+    /**
+     * @param policy checked before every tool call; a refused call doesn't run, and the model is
+     *     told why
+     */
+    public AgentLoop(ModelGateway gateway, LoopLimits limits, InstantSource clock, Policy policy) {
         this.gateway = requireNonNull(gateway, "gateway");
         this.limits = requireNonNull(limits, "limits");
         this.clock = requireNonNull(clock, "clock");
+        this.policy = requireNonNull(policy, "policy");
+    }
+
+    /** A loop whose policy allows every call. */
+    public AgentLoop(ModelGateway gateway, LoopLimits limits, InstantSource clock) {
+        this(gateway, limits, clock, Policy.ALLOW_ALL);
     }
 
     /** Runs to the end in one go: {@link #start}, then {@link #advance} until finished. */
@@ -201,7 +218,7 @@ public final class AgentLoop {
                 outcome = repeated.get();
                 return;
             }
-            record(executions, execute(call));
+            record(executions, execute(call, executions));
             if (next + 1 == calls.size()) {
                 finish(step, executions);
             } else {
@@ -235,7 +252,12 @@ public final class AgentLoop {
             return Optional.empty();
         }
 
-        private ToolExecution execute(ToolCall call) {
+        /**
+         * Runs the call, if the policy allows it.
+         *
+         * @param thisStep the calls of the current step handled so far
+         */
+        private ToolExecution execute(ToolCall call, List<ToolExecution> thisStep) {
             Instant started = clock.instant();
             Optional<Tool> tool = request.toolbox().find(call.name());
             if (tool.isEmpty()) {
@@ -243,6 +265,12 @@ public final class AgentLoop {
                 String observation = ToolResult.failure("There is no tool named '" + call.name() + "'")
                         .observation();
                 return new ToolExecution(call.id(), call.name(), Status.UNKNOWN_TOOL, observation, Duration.ZERO, null);
+            }
+            if (policy.decide(proposed(call, tool.get(), thisStep)) instanceof Decision.Deny deny) {
+                String observation =
+                        ToolResult.failure("Not allowed: " + deny.reason()).observation();
+                return new ToolExecution(
+                        call.id(), call.name(), Status.DENIED, observation, Duration.ZERO, null, deny.rule());
             }
             try {
                 ToolContext context = new ToolContext(request.idempotencyKey(call.id()));
@@ -254,6 +282,22 @@ public final class AgentLoop {
                 return new ToolExecution(
                         call.id(), call.name(), Status.CRASHED, CRASH_OBSERVATION, since(started), e.toString());
             }
+        }
+
+        /** The call as the policy sees it: the tool, its effect, and every call before it. */
+        private ProposedCall proposed(ToolCall call, Tool tool, List<ToolExecution> thisStep) {
+            Stream<ToolExecution> before =
+                    Stream.concat(steps.stream().flatMap(step -> step.toolExecutions().stream()), thisStep.stream());
+            List<EarlierCall> earlier = before.map(execution -> new EarlierCall(
+                            execution.toolName(),
+                            effectOf(execution.toolName()),
+                            execution.status().ran()))
+                    .toList();
+            return new ProposedCall(call.name(), call.arguments(), tool.spec().effect(), earlier);
+        }
+
+        private SideEffect effectOf(String toolName) {
+            return request.toolbox().find(toolName).map(t -> t.spec().effect()).orElse(SideEffect.NONE);
         }
 
         private ToolExecution invalid(InvalidToolCall call) {

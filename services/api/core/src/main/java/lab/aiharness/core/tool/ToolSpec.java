@@ -13,8 +13,9 @@ import lab.aiharness.core.json.JsonString;
  * on its first model call.
  *
  * @param parameters a JSON Schema (draft 2020-12) describing an object
+ * @param effect what calling the tool changes; the model isn't told, the policy is
  */
-public record ToolSpec(String name, String description, JsonObject parameters) {
+public record ToolSpec(String name, String description, JsonObject parameters, SideEffect effect) {
 
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
@@ -31,5 +32,11 @@ public record ToolSpec(String name, String description, JsonObject parameters) {
             throw new IllegalArgumentException(
                     "Tool '" + name + "': the parameters schema must describe an object (\"type\": \"object\")");
         }
+        requireNonNull(effect, "effect");
+    }
+
+    /** A tool that only reads. */
+    public ToolSpec(String name, String description, JsonObject parameters) {
+        this(name, description, parameters, SideEffect.NONE);
     }
 }

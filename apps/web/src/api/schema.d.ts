@@ -185,8 +185,16 @@ export interface components {
         StopReason: "MAX_STEPS" | "TOKEN_BUDGET" | "TIMEOUT" | "REPEATED_CALL" | "TRUNCATED" | "NO_ANSWER" | "MODEL_FAILED";
         /** @enum {string} */
         FinishReason: "STOP" | "TOOL_CALLS" | "LENGTH";
-        /** @enum {string} */
-        ToolStatus: "SUCCEEDED" | "FAILED" | "INVALID_ARGUMENTS" | "UNKNOWN_TOOL" | "CRASHED";
+        /**
+         * @description `DENIED`: the policy refused the call before it ran; `rule` says which check.
+         * @enum {string}
+         */
+        ToolStatus: "SUCCEEDED" | "FAILED" | "INVALID_ARGUMENTS" | "UNKNOWN_TOOL" | "CRASHED" | "DENIED";
+        /**
+         * @description The policy check that refused a call, for the audit.
+         * @example write-budget
+         */
+        PolicyRule: string;
         Step: {
             number: number;
             model: string;
@@ -207,6 +215,7 @@ export interface components {
             /** @description What the model was told the tool returned. */
             observation: string;
             elapsedMs: number;
+            rule?: components["schemas"]["PolicyRule"];
         };
         Usage: {
             promptTokens: number;
@@ -357,6 +366,7 @@ export interface components {
             tool: string;
             status: components["schemas"]["ToolStatus"];
             ms: number;
+            rule?: components["schemas"]["PolicyRule"];
         };
         RunFinishedData: {
             /** @enum {string} */

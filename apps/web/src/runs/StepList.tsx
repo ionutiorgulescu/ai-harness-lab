@@ -17,7 +17,7 @@ export function StepList({ steps }: { steps: readonly Step[] }) {
               <details key={call.id} className={styles.call}>
                 <summary>
                   {call.tool} <span data-status={call.status}>{call.status}</span> ·{' '}
-                  {call.elapsedMs} ms
+                  {call.rule === undefined ? `${call.elapsedMs} ms` : `rule ${call.rule}`}
                 </summary>
                 <pre>{JSON.stringify(call.arguments, null, 2)}</pre>
                 <pre>{call.observation}</pre>

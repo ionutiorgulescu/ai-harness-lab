@@ -163,6 +163,7 @@ public final class RunStateCodec {
                 .put("observation", execution.observation())
                 .put("elapsed", execution.elapsed().toString())
                 .put("crash", text(execution.crash()))
+                .put("rule", text(execution.rule()))
                 .build();
     }
 
@@ -248,7 +249,8 @@ public final class RunStateCodec {
                 in.constant("status", ToolExecution.Status.class),
                 in.string("observation"),
                 in.duration("elapsed"),
-                in.nullableString("crash"));
+                in.nullableString("crash"),
+                in.optionalString("rule")); // added after format 1 was first saved
     }
 
     private static Usage readUsage(Reader in) {
@@ -287,6 +289,11 @@ public final class RunStateCodec {
 
         @Nullable String nullableString(String name) {
             return value(name) instanceof JsonNull ? null : string(name);
+        }
+
+        /** Like {@link #nullableString}, for a field states saved earlier don't have. */
+        @Nullable String optionalString(String name) {
+            return json.get(name).isEmpty() ? null : nullableString(name);
         }
 
         int integer(String name) {

@@ -46,7 +46,13 @@ public record RunResponse(
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ToolCallView(
-            String id, String tool, @Nullable Object arguments, String status, String observation, long elapsedMs) {}
+            String id,
+            String tool,
+            @Nullable Object arguments,
+            String status,
+            String observation,
+            long elapsedMs,
+            @Nullable String rule) {}
 
     public record UsageView(int promptTokens, int completionTokens) {
 
@@ -108,6 +114,7 @@ public record RunResponse(
                 arguments == null ? null : JsonValues.toWire(arguments),
                 execution.status().name(),
                 execution.observation(),
-                execution.elapsed().toMillis());
+                execution.elapsed().toMillis(),
+                execution.rule());
     }
 }

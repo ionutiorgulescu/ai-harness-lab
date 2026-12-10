@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
  * @param observation the text sent back to the model as the tool's result
  * @param crash for {@link Status#CRASHED}: the exception, for our logs only (never sent to the
  *     model)
+ * @param rule for {@link Status#DENIED}: the policy rule that refused the call, for the audit
  */
 public record ToolExecution(
         String callId,
@@ -18,7 +19,8 @@ public record ToolExecution(
         Status status,
         String observation,
         Duration elapsed,
-        @Nullable String crash) {
+        @Nullable String crash,
+        @Nullable String rule) {
 
     public ToolExecution {
         requireNonNull(callId, "callId");
@@ -26,6 +28,20 @@ public record ToolExecution(
         requireNonNull(status, "status");
         requireNonNull(observation, "observation");
         requireNonNull(elapsed, "elapsed");
+        if ((rule != null) != (status == Status.DENIED)) {
+            throw new IllegalArgumentException("A denied call names its rule, and only a denied call does");
+        }
+    }
+
+    /** A call the policy didn't stop. */
+    public ToolExecution(
+            String callId,
+            String toolName,
+            Status status,
+            String observation,
+            Duration elapsed,
+            @Nullable String crash) {
+        this(callId, toolName, status, observation, elapsed, crash, null);
     }
 
     public enum Status {
@@ -38,6 +54,13 @@ public record ToolExecution(
         /** The model called a tool that is not in the toolbox; nothing ran. */
         UNKNOWN_TOOL,
         /** The tool threw: a bug. The model is told only that it failed. */
-        CRASHED
+        CRASHED,
+        /** The policy refused the call; it did not run. The model is told why. */
+        DENIED;
+
+        /** The tool ran (whatever came of it); false when something stopped it first. */
+        public boolean ran() {
+            return this == SUCCEEDED || this == FAILED || this == CRASHED;
+        }
     }
 }

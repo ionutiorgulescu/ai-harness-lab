@@ -6,6 +6,7 @@ import static lab.aiharness.core.loop.ScriptedGateway.calls;
 import static lab.aiharness.core.loop.ScriptedGateway.invalidCall;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -27,7 +28,11 @@ import lab.aiharness.core.json.JsonObject;
 import lab.aiharness.core.loop.RunResult.Answered;
 import lab.aiharness.core.loop.RunResult.Stopped;
 import lab.aiharness.core.loop.ToolExecution.Status;
+import lab.aiharness.core.policy.ArgumentRule;
+import lab.aiharness.core.policy.Policy;
+import lab.aiharness.core.policy.WriteBudget;
 import lab.aiharness.core.prompt.SystemPrompt;
+import lab.aiharness.core.tool.SideEffect;
 import lab.aiharness.core.tool.Tool;
 import lab.aiharness.core.tool.ToolResult;
 import lab.aiharness.core.tool.ToolSpec;
@@ -45,6 +50,7 @@ class AgentLoopTest {
 
     final ScriptedGateway gateway = new ScriptedGateway();
     final FakeClock clock = new FakeClock();
+    Policy policy = Policy.ALLOW_ALL;
     private final List<JsonObject> quoteCalls = new ArrayList<>();
 
     /** get_quote: answers 61.2 for any symbol, and records what it was called with. */
@@ -54,7 +60,7 @@ class AgentLoopTest {
     });
 
     RunResult run(LoopLimits limits, Tool... tools) {
-        return new AgentLoop(gateway, limits, clock).run(request(tools));
+        return new AgentLoop(gateway, limits, clock, policy).run(request(tools));
     }
 
     static RunRequest request(Tool... tools) {
@@ -196,6 +202,84 @@ class AgentLoopTest {
     }
 
     @Nested
+    class Guardrails {
+
+        private final List<JsonObject> trades = new ArrayList<>();
+
+        /** record_trade: a tool with side effects, recording what it was asked to do. */
+        private final Tool recordTrade = tool("record_trade", SideEffect.MONEY, arguments -> {
+            trades.add(arguments);
+            return ToolResult.success(JsonObject.builder().put("ok", true).build());
+        });
+
+        private JsonObject trade(String symbol) {
+            return JsonObject.builder().put("symbol", symbol).build();
+        }
+
+        @Test
+        void a_refused_call_does_not_run_and_the_model_is_told_why() {
+            policy = new Policy(List.of(new WriteBudget(1)));
+            gateway.then(calls(call("call_1", "record_trade", trade("KO"))))
+                    .then(calls(call("call_2", "record_trade", trade("PEP"))))
+                    .then(answer("Bought KO; PEP was refused."));
+
+            RunResult result = run(recordTrade);
+
+            assertThat(trades).containsExactly(trade("KO")); // the second never reached the tool
+            ToolExecution refused = result.steps().get(1).toolExecutions().getFirst();
+            assertThat(refused.status()).isEqualTo(Status.DENIED);
+            assertThat(refused.rule()).isEqualTo("write-budget");
+            assertThat(refused.elapsed()).isEqualTo(Duration.ZERO);
+            assertThat(gateway.requests.get(2).messages().getLast())
+                    .isEqualTo(
+                            new ToolMessage(
+                                    "call_2",
+                                    "{\"error\":\"Not allowed: This run has already made 1 change, the most one run may make\"}"));
+            // The run carries on: the model knows and answers.
+            assertThat(result.outcome()).isEqualTo(new Answered("Bought KO; PEP was refused."));
+        }
+
+        @Test
+        void reads_are_never_stopped_and_do_not_count_as_changes() {
+            policy = new Policy(List.of(new WriteBudget(1)));
+            gateway.then(calls(call("call_1", "get_quote", KO), call("call_2", "get_quote", trade("PEP"))))
+                    .then(calls(call("call_3", "record_trade", trade("KO"))))
+                    .then(answer("Done."));
+
+            RunResult result = run(quotes, recordTrade);
+
+            assertThat(quoteCalls).hasSize(2);
+            assertThat(trades).containsExactly(trade("KO"));
+            assertThat(result.steps().get(1).toolExecutions().getFirst().status())
+                    .isEqualTo(Status.SUCCEEDED);
+        }
+
+        @Test
+        void a_refused_call_is_not_a_change_either() {
+            // An argument rule refuses KO; PEP is still within the budget of one.
+            policy = new Policy(List.of(
+                    new ArgumentRule(
+                            "no-ko",
+                            "record_trade",
+                            arguments -> arguments
+                                    .get("symbol")
+                                    .filter(symbol -> symbol.equals(Json.of("KO")))
+                                    .map(symbol -> "KO is not traded here")),
+                    new WriteBudget(1)));
+            gateway.then(calls(
+                            call("call_1", "record_trade", trade("KO")), call("call_2", "record_trade", trade("PEP"))))
+                    .then(answer("Bought PEP."));
+
+            RunResult result = run(recordTrade);
+
+            assertThat(result.steps().getFirst().toolExecutions())
+                    .extracting(ToolExecution::status, ToolExecution::rule)
+                    .containsExactly(tuple(Status.DENIED, "no-ko"), tuple(Status.SUCCEEDED, null));
+            assertThat(trades).containsExactly(trade("PEP"));
+        }
+    }
+
+    @Nested
     class StopConditions {
 
         @Test
@@ -317,10 +401,15 @@ class AgentLoopTest {
     }
 
     static Tool tool(String name, Function<JsonObject, ToolResult> body) {
+        return tool(name, SideEffect.NONE, body);
+    }
+
+    static Tool tool(String name, SideEffect effect, Function<JsonObject, ToolResult> body) {
         ToolSpec spec = new ToolSpec(
                 name,
                 "Gets the latest price of a stock.",
-                JsonObject.builder().put("type", "object").build());
+                JsonObject.builder().put("type", "object").build(),
+                effect);
         return new Tool() {
             @Override
             public ToolSpec spec() {

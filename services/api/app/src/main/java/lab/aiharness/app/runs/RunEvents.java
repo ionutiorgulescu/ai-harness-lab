@@ -84,15 +84,17 @@ final class RunEvents {
         List<ToolExecution> executionsBefore = executionsOf(before);
         List<ToolExecution> executionsAfter = executionsOf(after);
         for (ToolExecution execution : executionsAfter.subList(executionsBefore.size(), executionsAfter.size())) {
-            events.add(new NewEvent(
-                    "tool.finished",
-                    JsonObject.builder()
-                            .put("step", stepsAfter.size())
-                            .put("callId", execution.callId())
-                            .put("tool", execution.toolName())
-                            .put("status", execution.status().name())
-                            .put("ms", execution.elapsed().toMillis())
-                            .build()));
+            var toolFinished = JsonObject.builder()
+                    .put("step", stepsAfter.size())
+                    .put("callId", execution.callId())
+                    .put("tool", execution.toolName())
+                    .put("status", execution.status().name())
+                    .put("ms", execution.elapsed().toMillis());
+            String rule = execution.rule();
+            if (rule != null) {
+                toolFinished.put("rule", rule); // the audit: which guardrail refused the call
+            }
+            events.add(new NewEvent("tool.finished", toolFinished.build()));
         }
         if (after.finished()) {
             var finished = JsonObject.builder()

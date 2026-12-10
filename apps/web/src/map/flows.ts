@@ -52,6 +52,8 @@ export function hops(event: RunEvent): Hop[] {
         { edge: `api-${toolTarget(event.data.tool)}`, back: false, traffic: 'tool' },
       ];
     case 'tool.finished':
+      // A denied call never reached its tool: nothing comes back from it.
+      if (event.data.status === 'DENIED') return SAVED;
       return [
         { edge: `api-${toolTarget(event.data.tool)}`, back: true, traffic: 'tool' },
         ...SAVED,

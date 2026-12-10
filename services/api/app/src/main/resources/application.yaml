@@ -42,6 +42,10 @@ logging:
         name: api # the service name in JSON logs
 
 harness:
+  # Checked before every tool call the model asks for (core's Policy). Reads always run.
+  policy:
+    max-writes-per-run: 5 # calls with side effects (writes, paper orders) in one run
+
   # When a run stops: whichever limit comes first.
   agent:
     max-steps: 10 # model calls

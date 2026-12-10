@@ -1,3 +1,4 @@
+import type { RunEvent } from '../api/types';
 import { describe as group, expect, it } from 'vitest';
 import { EVENTS, KILLED } from '../test/fixtures';
 import { found } from '../test/render';
@@ -24,6 +25,27 @@ group('describe', () => {
       'step 2 · STOP · 0 tool calls · 1805 + 99 tokens · 2710 ms',
       'answered · 2 steps · 3507 tokens · active 7.9 s',
     ]);
+  });
+
+  it('says which policy rule refused a call', () => {
+    const denied: RunEvent = {
+      seq: 9,
+      type: 'tool.finished',
+      createdAt: '2026-12-10T09:30:09.000Z',
+      data: {
+        step: 3,
+        callId: 'call_6',
+        tool: 'record_trade',
+        status: 'DENIED',
+        ms: 0,
+        rule: 'write-budget',
+      },
+    };
+    expect(describe(denied)).toEqual({
+      title: 'tool.finished',
+      detail: 'record_trade · DENIED by write-budget',
+      tone: 'bad',
+    });
   });
 
   it('flags a piece started again by another process', () => {
