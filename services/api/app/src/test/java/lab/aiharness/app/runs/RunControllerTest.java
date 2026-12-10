@@ -16,6 +16,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.UUID;
 import lab.aiharness.app.TestDatabase;
 import lab.aiharness.app.marketdata.MarketDataImporter;
 import lab.aiharness.core.conversation.SystemMessage;
@@ -112,6 +113,7 @@ class RunControllerTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode run = JSON.readTree(response.body());
+        assertThat(run.get("status").asString()).isEqualTo("answered");
         assertThat(run.get("outcome").asString()).isEqualTo("answered");
         assertThat(run.get("answer").asString()).isEqualTo("ACME returned 27.50% in 2023.");
         assertThat(run.get("usage").toString()).isEqualTo("{\"promptTokens\":1400,\"completionTokens\":42}");
@@ -154,6 +156,50 @@ class RunControllerTest {
     }
 
     @Test
+    void a_run_is_stored_and_can_be_read_back_with_its_events() throws Exception {
+        ToolCall call = new ToolCall(
+                "call_1",
+                "get_quote",
+                JsonObject.builder().put("symbol", "ACME").build());
+        model.replies.add(reply("", List.of(call), FinishReason.TOOL_CALLS, new Usage(500, 30)));
+        model.replies.add(reply("ACME is at $127.50.", List.of(), FinishReason.STOP, new Usage(900, 12)));
+        JsonNode posted =
+                JSON.readTree(post("{\"question\": \"What is ACME at?\"}").body());
+        String id = posted.get("id").asString();
+
+        HttpResponse<String> stored = get("/runs/" + id);
+        HttpResponse<String> events = get("/runs/" + id + "/events");
+
+        assertThat(stored.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(stored.body())).isEqualTo(posted); // the same run, read from Postgres
+        assertThat(events.statusCode()).isEqualTo(200);
+        List<String> types = new ArrayList<>();
+        JSON.readTree(events.body())
+                .forEach(event ->
+                        types.add(event.get("seq") + " " + event.get("type").asString()));
+        assertThat(types)
+                .containsExactly(
+                        "1 run.created", "2 model.replied", "3 tool.finished", "4 model.replied", "5 run.finished");
+        JsonNode toolFinished = JSON.readTree(events.body()).get(2).get("data");
+        assertThat(toolFinished.get("tool").asString()).isEqualTo("get_quote");
+        assertThat(toolFinished.get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(events.body()).doesNotContain("127.50"); // figures only, not what was said
+    }
+
+    @Test
+    void an_unknown_run_is_a_404_problem_and_a_bad_id_a_400() throws Exception {
+        HttpResponse<String> unknown = get("/runs/" + UUID.randomUUID());
+        HttpResponse<String> unknownEvents = get("/runs/" + UUID.randomUUID() + "/events");
+        HttpResponse<String> badId = get("/runs/not-a-uuid");
+
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(unknown.headers().firstValue("content-type")).hasValue("application/problem+json");
+        assertThat(JSON.readTree(unknown.body()).get("detail").asString()).startsWith("No run with id ");
+        assertThat(unknownEvents.statusCode()).isEqualTo(404);
+        assertThat(badId.statusCode()).isEqualTo(400);
+    }
+
+    @Test
     void a_blank_question_is_a_problem_response() throws Exception {
         HttpResponse<String> response = post("{\"question\": \"   \"}");
 
@@ -164,6 +210,13 @@ class RunControllerTest {
 
     private static ModelReply reply(String content, List<ToolCall> calls, FinishReason finish, Usage usage) {
         return new ModelReply("fake-model", content, null, calls, List.of(), finish, usage);
+    }
+
+    private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .GET()
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> post(String body) throws IOException, InterruptedException {

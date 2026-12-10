@@ -1,0 +1,112 @@
+package lab.aiharness.app.runs;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import lab.aiharness.app.runs.RunStore.NewEvent;
+import lab.aiharness.core.gateway.ModelReply;
+import lab.aiharness.core.json.JsonObject;
+import lab.aiharness.core.loop.RunResult.Answered;
+import lab.aiharness.core.loop.RunResult.Stopped;
+import lab.aiharness.core.loop.RunState;
+import lab.aiharness.core.loop.Step;
+import lab.aiharness.core.loop.ToolExecution;
+
+/**
+ * The events one piece of work produced, read from the run's state before and after it. Figures
+ * only (step, tokens, times, statuses): what the model and the tools said stays in the state, so
+ * the event stream can be shown or logged without carrying the run's content.
+ */
+final class RunEvents {
+
+    private RunEvents() {}
+
+    static NewEvent created(String promptId, int tools) {
+        return new NewEvent(
+                "run.created",
+                JsonObject.builder()
+                        .put("promptId", promptId)
+                        .put("tools", tools)
+                        .build());
+    }
+
+    /** What changed from {@code before} to {@code after}, in order. */
+    static List<NewEvent> between(RunState before, RunState after, Duration took) {
+        List<NewEvent> events = new ArrayList<>();
+        List<Step> stepsAfter = stepsOf(after);
+        if (stepsAfter.size() > stepsOf(before).size()) {
+            Step step = stepsAfter.getLast(); // a piece makes at most one model call
+            ModelReply reply = step.reply();
+            events.add(new NewEvent(
+                    "model.replied",
+                    JsonObject.builder()
+                            .put("step", step.number())
+                            .put("model", reply.model())
+                            .put("finishReason", reply.finishReason().name())
+                            .put(
+                                    "toolCalls",
+                                    reply.toolCalls().size()
+                                            + reply.invalidToolCalls().size())
+                            .put("promptTokens", reply.usage().promptTokens())
+                            .put("completionTokens", reply.usage().completionTokens())
+                            .put("ms", took.toMillis())
+                            .build()));
+        }
+        List<ToolExecution> executionsBefore = executionsOf(before);
+        List<ToolExecution> executionsAfter = executionsOf(after);
+        for (ToolExecution execution : executionsAfter.subList(executionsBefore.size(), executionsAfter.size())) {
+            events.add(new NewEvent(
+                    "tool.finished",
+                    JsonObject.builder()
+                            .put("step", stepsAfter.size())
+                            .put("callId", execution.callId())
+                            .put("tool", execution.toolName())
+                            .put("status", execution.status().name())
+                            .put("ms", execution.elapsed().toMillis())
+                            .build()));
+        }
+        if (after.finished()) {
+            var finished = JsonObject.builder()
+                    .put("status", status(after).value())
+                    .put("steps", stepsAfter.size())
+                    .put("tokens", after.usage().totalTokens())
+                    .put("activeMs", after.activeTime().toMillis());
+            if (after.outcome() instanceof Stopped stopped) {
+                finished.put("reason", stopped.reason().name());
+            }
+            events.add(new NewEvent("run.finished", finished.build()));
+        }
+        return events;
+    }
+
+    static NewEvent failed(RuntimeException e) {
+        // The kind of error only: its message may hold internals, and those go to the log.
+        return new NewEvent(
+                "run.failed",
+                JsonObject.builder().put("error", e.getClass().getSimpleName()).build());
+    }
+
+    /** The status a state means: running until it has an outcome. */
+    static RunStatus status(RunState state) {
+        return switch (state.outcome()) {
+            case null -> RunStatus.RUNNING;
+            case Answered ignored -> RunStatus.ANSWERED;
+            case Stopped ignored -> RunStatus.STOPPED;
+        };
+    }
+
+    /** Finished steps, then the one in progress. */
+    static List<Step> stepsOf(RunState state) {
+        List<Step> steps = new ArrayList<>(state.steps());
+        if (state.current() != null) {
+            steps.add(state.current());
+        }
+        return steps;
+    }
+
+    private static List<ToolExecution> executionsOf(RunState state) {
+        return stepsOf(state).stream()
+                .flatMap(step -> step.toolExecutions().stream())
+                .toList();
+    }
+}

@@ -123,7 +123,8 @@ the way from the file, so a return computed in SQL keeps every digit.
 
 `POST /runs` asks the research agent a question. The response comes when the run ends, with
 the answer and every step: what the model said, which tools it called with which arguments,
-and what came back. Durable runs (stored, resumable, streamed) come in block 4.1.
+and what came back. Every run is stored in Postgres, saved after each model call and each tool
+call (block 4.1); running it in the background and streaming it come next.
 
 ```bash
 curl -s localhost:8090/runs -H 'Content-Type: application/json' \
@@ -131,7 +132,7 @@ curl -s localhost:8090/runs -H 'Content-Type: application/json' \
 ```
 
 ```json
-{"id": "…", "outcome": "answered", "answer": "…",
+{"id": "…", "status": "answered", "outcome": "answered", "answer": "…",
  "steps": [{"number": 1, "model": "qwen3:8b", "content": "", "finishReason": "TOOL_CALLS",
             "toolCalls": [{"tool": "get_prices", "arguments": {…}, "status": "SUCCEEDED",
                            "observation": "{…}", "elapsedMs": 9}], "usage": {…}}, …],
@@ -141,6 +142,13 @@ curl -s localhost:8090/runs -H 'Content-Type: application/json' \
 A run that hits a limit (`harness.agent.*`: steps, token budget, time, repeated calls) is
 still a 200, with `"outcome": "stopped"` and a `stopReason`; the request itself worked. A
 blank or over-long question is a 400 problem response.
+
+`GET /runs/{id}` reads a stored run back in the same shape; `status` is one of `queued`,
+`running`, `answered`, `stopped`, `failed` (a bug in our code) or `cancelled`.
+`GET /runs/{id}/events` lists what happened, in order: `run.created`, then `model.replied` and
+`tool.finished` for each piece, then `run.finished`. Events carry figures only (step, tokens,
+times, statuses), never what the model or a tool said, and the database refuses to change or
+delete them. An unknown id is a 404 problem response.
 
 **Tests.** [`RunControllerTest`](app/src/test/java/lab/aiharness/app/runs/RunControllerTest.java)
 replaces the gateway with a scripted model in the same JVM.
