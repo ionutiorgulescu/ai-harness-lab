@@ -121,14 +121,14 @@ the way from the file, so a return computed in SQL keeps every digit.
 
 ## Runs
 
-`POST /runs` asks the research agent a question. The response comes when the run ends, with
-the answer and every step: what the model said, which tools it called with which arguments,
-and what came back. Every run is stored in Postgres, saved after each model call and each tool
-call (block 4.1); running it in the background and streaming it come next.
+`POST /runs` asks the research agent a question. It answers `202 Accepted` at once, with the
+queued run and a `Location: /runs/{id}` header; a background worker does the work, one piece
+(a model call or a tool call) at a time, and saves the run after each piece.
 
 ```bash
-curl -s localhost:8090/runs -H 'Content-Type: application/json' \
-  -d '{"question": "What was AAPL'"'"'s total return in 2023?"}'
+curl -si localhost:8090/runs -H 'Content-Type: application/json' \
+  -d '{"question": "What was AAPL'"'"'s total return in 2023?"}'   # 202, {"id": "…", "status": "queued", …}
+curl -s localhost:8090/runs/<id>                                   # until status is no longer queued or running
 ```
 
 ```json
@@ -139,18 +139,39 @@ curl -s localhost:8090/runs -H 'Content-Type: application/json' \
  "usage": {"promptTokens": 3120, "completionTokens": 210}}
 ```
 
-A run that hits a limit (`harness.agent.*`: steps, token budget, time, repeated calls) is
-still a 200, with `"outcome": "stopped"` and a `stopReason`; the request itself worked. A
-blank or over-long question is a 400 problem response.
+| Endpoint                 | Does                                                                      |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `POST /runs`             | Queues a question: `202`. A blank or over-long question is a `400`        |
+| `GET /runs/{id}`         | The run as it stands: status, answer once there is one, every step so far |
+| `GET /runs/{id}/events`  | What happened, in order (below)                                           |
+| `POST /runs/{id}/cancel` | Stops a queued or running run: `200`; one that has finished is a `409`    |
 
-`GET /runs/{id}` reads a stored run back in the same shape; `status` is one of `queued`,
-`running`, `answered`, `stopped`, `failed` (a bug in our code) or `cancelled`.
-`GET /runs/{id}/events` lists what happened, in order: `run.created`, then `model.replied` and
-`tool.finished` for each piece, then `run.finished`. Events carry figures only (step, tokens,
+`status` is `queued`, `running`, `answered`, `stopped` (a limit was hit, `harness.agent.*`:
+steps, token budget, time, repeated calls; `stopReason` says which), `failed` (a piece kept
+failing, a bug in our code; the log has the details) or `cancelled`. Errors are problem
+responses; an unknown id is a 404.
+
+Events are `run.created`, then `model.replied` and `tool.finished` for each piece, then
+`run.finished` (or `run.cancelled`, `run.failed`). They carry figures only (step, tokens,
 times, statuses), never what the model or a tool said, and the database refuses to change or
-delete them. An unknown id is a 404 problem response.
+delete them.
 
-**Tests.** [`RunControllerTest`](app/src/test/java/lab/aiharness/app/runs/RunControllerTest.java)
+**The queue** ([ADR 0013](../../docs/adr/0013-run-queue-in-postgres.md)) is the `run_jobs`
+table, written in the same transaction as the run's state. A worker claims a due job with
+`SKIP LOCKED`, holds it on a lease that a heartbeat extends while the model works, and saves the
+piece together with the run's next job. If the process dies, the lease runs out and another
+worker (or this service after a restart) carries on from the last saved piece; a piece that
+keeps failing fails the run after `harness.worker.max-attempts` tries. Settings are under
+`harness.worker` in [application.yaml](app/src/main/resources/application.yaml).
+
+**Tests.** [`RunQueueTest`](app/src/test/java/lab/aiharness/app/runs/RunQueueTest.java) checks
+the job table's SQL (eight workers claiming twenty jobs at once never get the same one);
+[`RunServiceTest`](app/src/test/java/lab/aiharness/app/runs/RunServiceTest.java) plays the
+workers itself to kill one mid-run, fail a piece every try, and cancel during a model call;
+[`RunWorkerTest`](app/src/test/java/lab/aiharness/app/runs/RunWorkerTest.java) runs ten runs
+through two real workers. Workers are off in every other test, since Spring keeps test contexts
+alive and workers in one would take another's jobs.
+[`RunControllerTest`](app/src/test/java/lab/aiharness/app/runs/RunControllerTest.java)
 replaces the gateway with a scripted model in the same JVM.
 [`EndToEndTest`](app/src/test/java/lab/aiharness/app/runs/EndToEndTest.java) replaces nothing
 on the Java side: it runs the Python gateway's real image in scripted mode

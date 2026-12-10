@@ -2,6 +2,7 @@ package lab.aiharness.app.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -9,8 +10,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import lab.aiharness.app.TestDatabase;
 import lab.aiharness.app.marketdata.MarketDataImporter;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
  * the tools → Postgres. Run with {@code ./gradlew :app:endToEndTest}, which builds the image.
  */
 @Tag("e2e")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"harness.worker.enabled=true", "harness.worker.poll-interval=50ms"})
 class EndToEndTest {
 
     @SuppressWarnings("resource") // stopped by Testcontainers when the JVM exits
@@ -84,8 +89,8 @@ class EndToEndTest {
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
 
-        assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode run = JSON.readTree(response.body());
+        assertThat(response.statusCode()).isEqualTo(202);
+        JsonNode run = waitForEnd(JSON.readTree(response.body()).get("id").asString());
         assertThat(run.get("outcome").asString()).isEqualTo("answered");
         assertThat(run.get("answer").asString())
                 .isEqualTo("ACME's total return in 2023 was 27.50%, dividends included.");
@@ -105,5 +110,23 @@ class EndToEndTest {
         // No symbol: Python rejected it against the schema; Java fed the problem back to the model.
         assertThat(calls.get("get_quote").get("status").asString()).isEqualTo("INVALID_ARGUMENTS");
         assertThat(calls.get("get_quote").get("observation").asString()).contains("symbol");
+    }
+
+    /** A background worker does the run; read it until it has finished. */
+    private JsonNode waitForEnd(String id) throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        while (System.nanoTime() < deadline) {
+            HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(
+                            HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/runs/" + id))
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+            JsonNode run = JSON.readTree(response.body());
+            if (!Set.of("queued", "running").contains(run.get("status").asString())) {
+                return run;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Run " + id + " didn't finish in 60 seconds");
     }
 }

@@ -1,7 +1,6 @@
 package lab.aiharness.app.runs;
 
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Where a run is: {@code queued → running → answered | stopped | failed | cancelled}. The last
@@ -27,8 +26,7 @@ public enum RunStatus {
 
     public boolean canBecome(RunStatus next) {
         return switch (this) {
-            case QUEUED -> Set.of(RUNNING, CANCELLED).contains(next);
-            case RUNNING -> next != QUEUED;
+            case QUEUED, RUNNING -> next != QUEUED; // a run's first piece can already finish it
             case ANSWERED, STOPPED, FAILED, CANCELLED -> false;
         };
     }

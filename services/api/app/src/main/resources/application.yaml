@@ -48,6 +48,16 @@ harness:
     token-budget: 60000 # prompt + completion tokens, over all model calls
     timeout: 10m # local models are slow; a qwen3:8b call can take a minute
     max-identical-calls: 2
+  # The background workers that run queued runs (ADR 0013).
+  worker:
+    enabled: true
+    concurrency: 2 # runs worked on at once; one local model serves them one call at a time anyway
+    poll-interval: 500ms # an idle worker looks for a new job this often
+    lease: 60s # after a crash, the longest a run waits before another worker picks it up
+    heartbeat: 20s # a working worker extends its lease this often
+    max-attempts: 3 # tries of one piece before the run is marked failed
+    retry-backoff: 5s # then 10 s, 15 s...
+    shutdown-grace: 20s # on shutdown, pieces in hand get this long to finish; then the lease takes over
   gateway:
     base-url: http://${AI_GATEWAY_HOST:127.0.0.1}:${AI_GATEWAY_PORT:8100}
     # Longer than the gateway's own model timeout (OLLAMA_TIMEOUT_SECONDS, 300 s), so the gateway

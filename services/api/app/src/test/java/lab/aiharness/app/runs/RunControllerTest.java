@@ -10,13 +10,17 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import lab.aiharness.app.TestDatabase;
 import lab.aiharness.app.marketdata.MarketDataImporter;
 import lab.aiharness.core.conversation.SystemMessage;
@@ -38,14 +42,21 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** POST /runs over real HTTP, with a scripted model in place of the gateway. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+/**
+ * The runs API over real HTTP, with the background workers on and a scripted model in place of
+ * the gateway. The context is closed afterwards, so its workers stop.
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"harness.worker.enabled=true", "harness.worker.poll-interval=20ms"})
+@DirtiesContext
 @Import(RunControllerTest.Scripted.class)
 class RunControllerTest {
 
@@ -54,17 +65,26 @@ class RunControllerTest {
         TestDatabase.register(registry);
     }
 
-    /** Replaces the HTTP gateway: replies from a queue, and keeps every request. */
+    /**
+     * Replaces the HTTP gateway: replies from a queue, and keeps every request. Called from the
+     * worker threads, so thread-safe; {@code hold} keeps a call waiting until it is opened.
+     */
     @TestConfiguration
     static class Scripted {
-        final Deque<ModelReply> replies = new ArrayDeque<>();
-        final List<ModelRequest> requests = new ArrayList<>();
+        final Deque<ModelReply> replies = new ConcurrentLinkedDeque<>();
+        final List<ModelRequest> requests = new CopyOnWriteArrayList<>();
+        volatile CountDownLatch hold = new CountDownLatch(0);
 
         @Bean
         @Primary
         ModelGateway scriptedGateway() {
             return request -> {
                 requests.add(request);
+                try {
+                    hold.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 return replies.removeFirst();
             };
         }
@@ -94,6 +114,7 @@ class RunControllerTest {
         importer.importFolder(folder);
         model.replies.clear();
         model.requests.clear();
+        model.hold = new CountDownLatch(0);
     }
 
     @Test
@@ -109,10 +130,8 @@ class RunControllerTest {
         model.replies.add(reply("", List.of(call), FinishReason.TOOL_CALLS, new Usage(500, 30)));
         model.replies.add(reply("ACME returned 27.50% in 2023.", List.of(), FinishReason.STOP, new Usage(900, 12)));
 
-        HttpResponse<String> response = post("{\"question\": \"  What was ACME's total return in 2023?  \"}");
+        JsonNode run = askAndWait("{\"question\": \"  What was ACME's total return in 2023?  \"}");
 
-        assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode run = JSON.readTree(response.body());
         assertThat(run.get("status").asString()).isEqualTo("answered");
         assertThat(run.get("outcome").asString()).isEqualTo("answered");
         assertThat(run.get("answer").asString()).isEqualTo("ACME returned 27.50% in 2023.");
@@ -143,13 +162,12 @@ class RunControllerTest {
     }
 
     @Test
-    void a_run_that_hits_a_limit_is_still_a_200_that_says_why() throws Exception {
+    void a_run_that_hits_a_limit_is_stopped_and_says_why() throws Exception {
         model.replies.add(reply("", List.of(), FinishReason.LENGTH, new Usage(100, 4096)));
 
-        HttpResponse<String> response = post("{\"question\": \"Write a novel about ACME.\"}");
+        JsonNode run = askAndWait("{\"question\": \"Write a novel about ACME.\"}");
 
-        assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode run = JSON.readTree(response.body());
+        assertThat(run.get("status").asString()).isEqualTo("stopped");
         assertThat(run.get("outcome").asString()).isEqualTo("stopped");
         assertThat(run.get("stopReason").asString()).isEqualTo("TRUNCATED");
         assertThat(run.has("answer")).isFalse();
@@ -163,15 +181,14 @@ class RunControllerTest {
                 JsonObject.builder().put("symbol", "ACME").build());
         model.replies.add(reply("", List.of(call), FinishReason.TOOL_CALLS, new Usage(500, 30)));
         model.replies.add(reply("ACME is at $127.50.", List.of(), FinishReason.STOP, new Usage(900, 12)));
-        JsonNode posted =
-                JSON.readTree(post("{\"question\": \"What is ACME at?\"}").body());
-        String id = posted.get("id").asString();
+        JsonNode finished = askAndWait("{\"question\": \"What is ACME at?\"}");
+        String id = finished.get("id").asString();
 
         HttpResponse<String> stored = get("/runs/" + id);
         HttpResponse<String> events = get("/runs/" + id + "/events");
 
         assertThat(stored.statusCode()).isEqualTo(200);
-        assertThat(JSON.readTree(stored.body())).isEqualTo(posted); // the same run, read from Postgres
+        assertThat(JSON.readTree(stored.body())).isEqualTo(finished);
         assertThat(events.statusCode()).isEqualTo(200);
         List<String> types = new ArrayList<>();
         JSON.readTree(events.body())
@@ -184,6 +201,48 @@ class RunControllerTest {
         assertThat(toolFinished.get("tool").asString()).isEqualTo("get_quote");
         assertThat(toolFinished.get("status").asString()).isEqualTo("SUCCEEDED");
         assertThat(events.body()).doesNotContain("127.50"); // figures only, not what was said
+    }
+
+    @Test
+    void a_question_is_accepted_at_once_and_answered_in_the_background() throws Exception {
+        model.hold = new CountDownLatch(1); // the model is slow
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+
+        HttpResponse<String> response = post("{\"question\": \"Hi?\"}");
+
+        assertThat(response.statusCode()).isEqualTo(202);
+        JsonNode queued = JSON.readTree(response.body());
+        String id = queued.get("id").asString();
+        assertThat(queued.get("status").asString()).isEqualTo("queued");
+        assertThat(response.headers().firstValue("location")).hasValue("/runs/" + id);
+        model.hold.countDown();
+        assertThat(waitForEnd(id).get("answer").asString()).isEqualTo("Hello.");
+    }
+
+    @Test
+    void a_run_can_be_cancelled_once_and_then_it_is_finished() throws Exception {
+        model.hold = new CountDownLatch(1); // the model is thinking
+        model.replies.add(reply("Too late.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        String id =
+                JSON.readTree(post("{\"question\": \"Hi?\"}").body()).get("id").asString();
+        while (model.requests.isEmpty()) {
+            Thread.sleep(10); // until a worker is in the model call
+        }
+
+        HttpResponse<String> cancelled = postTo("/runs/" + id + "/cancel", "");
+        model.hold.countDown();
+        HttpResponse<String> again = postTo("/runs/" + id + "/cancel", "");
+        HttpResponse<String> unknown = postTo("/runs/" + UUID.randomUUID() + "/cancel", "");
+
+        assertThat(cancelled.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(cancelled.body()).get("status").asString()).isEqualTo("cancelled");
+        assertThat(again.statusCode()).isEqualTo(409);
+        assertThat(again.headers().firstValue("content-type")).hasValue("application/problem+json");
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        Thread.sleep(200); // the worker's late save is refused...
+        JsonNode run = JSON.readTree(get("/runs/" + id).body());
+        assertThat(run.get("status").asString()).isEqualTo("cancelled"); // ...so it stays cancelled
+        assertThat(run.has("answer")).isFalse();
     }
 
     @Test
@@ -219,8 +278,32 @@ class RunControllerTest {
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    /** POSTs a question, expects 202, and waits for the run to end. */
+    private JsonNode askAndWait(String body) throws IOException, InterruptedException {
+        HttpResponse<String> response = post(body);
+        assertThat(response.statusCode()).isEqualTo(202);
+        return waitForEnd(JSON.readTree(response.body()).get("id").asString());
+    }
+
+    /** Reads the run until a worker has finished it. */
+    private JsonNode waitForEnd(String id) throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < deadline) {
+            JsonNode run = JSON.readTree(get("/runs/" + id).body());
+            if (!Set.of("queued", "running").contains(run.get("status").asString())) {
+                return run;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("Run " + id + " didn't finish in 10 seconds");
+    }
+
     private HttpResponse<String> post(String body) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/runs"))
+        return postTo("/runs", body);
+    }
+
+    private HttpResponse<String> postTo(String path, String body) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();

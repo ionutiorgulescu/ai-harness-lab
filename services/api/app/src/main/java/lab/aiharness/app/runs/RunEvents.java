@@ -79,11 +79,18 @@ final class RunEvents {
         return events;
     }
 
-    static NewEvent failed(RuntimeException e) {
-        // The kind of error only: its message may hold internals, and those go to the log.
+    static NewEvent cancelled() {
+        return new NewEvent("run.cancelled", JsonObject.builder().build());
+    }
+
+    /** The run's next piece failed every try (the details of each are in the log). */
+    static NewEvent gaveUp(int attempts) {
         return new NewEvent(
                 "run.failed",
-                JsonObject.builder().put("error", e.getClass().getSimpleName()).build());
+                JsonObject.builder()
+                        .put("reason", "the next piece failed every try")
+                        .put("attempts", attempts)
+                        .build());
     }
 
     /** The status a state means: running until it has an outcome. */

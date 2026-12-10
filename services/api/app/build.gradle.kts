@@ -50,6 +50,10 @@ tasks.register<JavaExec>("importMarketData") {
 // ./gradlew :app:endToEndTest
 tasks.test { useJUnitPlatform { excludeTags("e2e", "sandbox") } }
 
+// Background run workers off in every test: Spring keeps test contexts alive, and workers in one
+// would take jobs queued by another. Tests that need them turn them on and close their context.
+tasks.withType<Test>().configureEach { systemProperty("harness.worker.enabled", "false") }
+
 val gatewayImage = "ai-gateway:e2e"
 val buildGatewayImage = tasks.register<Exec>("buildGatewayImage") {
     description = "Builds the Python gateway's image (services/ai) for the end-to-end tests."
