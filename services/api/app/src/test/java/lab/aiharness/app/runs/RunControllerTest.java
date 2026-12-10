@@ -133,7 +133,7 @@ class RunControllerTest {
                                 .contains(
                                         "The market data covers 2022-12-30 to 2023-12-29 (a snapshot taken 2024-01-05).")
                                 .doesNotContain("{{"));
-        assertThat(model.requests.getFirst().tools()).hasSize(7);
+        assertThat(model.requests.getFirst().tools()).hasSize(9);
         assertThat(model.requests.getLast().messages())
                 .anySatisfy(m -> assertThat(m)
                         .isInstanceOfSatisfying(

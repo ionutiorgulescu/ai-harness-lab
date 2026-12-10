@@ -30,6 +30,7 @@ jobs:
       contents: read
       pull-requests: read # lets the filter list PR files through the API
     outputs:
+      sandbox: ${{ steps.filter.outputs.sandbox }}
       typescript: ${{ steps.filter.outputs.typescript }}
       java: ${{ steps.filter.outputs.java }}
       ai: ${{ steps.filter.outputs.ai }}
@@ -70,6 +71,9 @@ jobs:
               - *workflow
               - *contracts
               - services/ai/**
+            sandbox:
+              - *workflow
+              - services/sandbox/**
             lambdas:
               - *workflow
               - lambdas/**
@@ -184,6 +188,28 @@ jobs:
       # Testcontainers: POST /runs, the real gateway playing a script, the tools, Postgres.
       - run: ./gradlew :app:endToEndTest
 
+  sandbox-runner:
+    name: Sandbox — the Java runner against hostile code
+    needs: changes
+    if: >-
+      github.event_name == 'push' || needs.changes.outputs.java == 'true' ||
+      needs.changes.outputs.sandbox == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # Builds the sandbox image, then runs the sandbox-tagged tests on the runner's Docker:
+      # endless loops, fork bombs, memory hogs, network calls, floods of output (ADR 0014).
+      - run: ./gradlew :app:sandboxTest
+
   ai:
     name: Python gateway — lint, types, import rules, tests
     needs: changes
@@ -227,6 +253,18 @@ jobs:
           done
           docker logs ai-gateway
           exit 1
+
+  sandbox-image:
+    name: Sandbox — build image and check its locks
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.sandbox == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Builds the image, then runs smoke/check.py in it under the runner's locks: the
+      # libraries work, and the network, the filesystem and root are out of reach (ADR 0014).
+      - run: services/sandbox/smoke/run.sh
 
   infra:
     name: Infrastructure — validate Compose file
@@ -275,7 +313,21 @@ jobs:
     name: CI passed
     if: always()
     needs:
-      [changes, format, typescript, java, java-image, e2e, ai, ai-image, infra, commitlint, secrets]
+      [
+        changes,
+        format,
+        typescript,
+        java,
+        java-image,
+        e2e,
+        sandbox-runner,
+        ai,
+        ai-image,
+        sandbox-image,
+        infra,
+        commitlint,
+        secrets,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

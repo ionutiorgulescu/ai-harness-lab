@@ -1,23 +1,27 @@
 package lab.aiharness.app.tools;
 
+import lab.aiharness.app.config.SandboxProperties;
 import lab.aiharness.app.marketdata.MarketQueries;
+import lab.aiharness.app.sandbox.PythonSandbox;
 import lab.aiharness.core.tool.Toolbox;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** The tools the research agent gets, in the order the model sees them. */
 @Configuration(proxyBeanMethods = false)
-public class MarketToolsConfiguration {
+public class ToolsConfiguration {
 
     @Bean
-    Toolbox marketTools(MarketQueries queries) {
+    Toolbox agentTools(MarketQueries queries, PythonSandbox sandbox, SandboxProperties sandboxProperties) {
         return Toolbox.of(
                 new ListTickersTool(queries),
                 new GetProfileTool(queries),
                 new GetQuoteTool(queries),
                 new GetKeyStatsTool(queries),
                 new GetPricesTool(queries),
+                new GetRiskStatsTool(queries),
                 new GetFinancialsTool(queries),
-                new GetNewsTool(queries));
+                new GetNewsTool(queries),
+                new RunPythonTool(sandbox, sandboxProperties));
     }
 }

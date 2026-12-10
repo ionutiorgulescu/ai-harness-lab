@@ -1,5 +1,7 @@
+import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -15,10 +17,12 @@ from ai_gateway.providers.base import (
     TokenCountingUnsupportedError,
 )
 from ai_gateway.providers.ollama import LoadOptions, OllamaProvider, create_ollama_client
+from ai_gateway.providers.ollama.prompt import render_qwen3
 
 from .samples import (
     MODEL_LIST,
     MODEL_NOT_FOUND,
+    QWEN3_TEMPLATE,
     TOOL_CALL_REPLY,
     tiny_show_response,
     tiny_tokenizer,
@@ -41,6 +45,21 @@ async def ollama_answering(
         yield OllamaProvider(client, load)
 
 
+OTHER_TEMPLATE = b'{"template": "{{ .Prompt }}"}'  # /api/show of a model we can't render
+QWEN3_SHOW = json.dumps({"template": QWEN3_TEMPLATE}).encode()
+RECORDED = Path(__file__).parent / "recorded" / "qwen3-8b-run-python-seed0.json"
+
+
+def show_then(template: bytes, reply: bytes, requests: list[httpx2.Request]) -> Handler:
+    """Answers /api/show with `template`, and the chat or generate call with `reply`."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return httpx2.Response(200, content=template if request.url.path == "/api/show" else reply)
+
+    return handler
+
+
 def raising(error: Exception) -> Handler:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise error
@@ -51,17 +70,50 @@ def raising(error: Exception) -> Handler:
 async def test_chat_posts_to_ollama_and_parses_the_reply() -> None:
     requests: list[httpx2.Request] = []
 
+    async with ollama_answering(show_then(OTHER_TEMPLATE, TOOL_CALL_REPLY, requests)) as p:
+        reply = await p.chat(CALL)
+
+    show, chat = requests
+    assert (show.url.path, show.content) == ("/api/show", b'{"model":"qwen3:8b"}')
+    assert (chat.method, chat.url.path) == ("POST", "/api/chat")
+    assert b'"model":"qwen3:8b"' in chat.content
+    assert reply.tool_calls[0].name == "get_quote"
+
+
+async def test_a_qwen3_chat_is_generated_raw_and_its_tool_calls_read_by_us() -> None:
+    requests: list[httpx2.Request] = []
+    recorded = RECORDED.read_bytes()  # a call /api/chat would have dropped
+
+    async with ollama_answering(show_then(QWEN3_SHOW, recorded, requests)) as provider:
+        reply = await provider.chat(CALL)
+        await provider.chat(CALL)
+
+    assert [r.url.path for r in requests] == ["/api/show", "/api/generate", "/api/generate"]
+    sent = json.loads(requests[1].content)
+    assert sent["raw"] is True
+    assert sent["prompt"] == render_qwen3(CALL)  # the prompt /api/chat would have built
+    assert "messages" not in sent
+    assert "tools" not in sent
+    [call] = reply.tool_calls
+    assert call.name == "run_python"
+    assert call.problem is None
+    assert reply.usage.completion_tokens > 0
+
+
+async def test_warming_up_also_tells_chat_which_way_to_go() -> None:
+    requests: list[str] = []
+
     def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(200, content=TOOL_CALL_REPLY)
+        requests.append(request.url.path)
+        if request.url.path == "/api/show":
+            return httpx2.Response(200, content=tiny_show_response())  # the Qwen3 template
+        return httpx2.Response(200, content=RECORDED.read_bytes())
 
     async with ollama_answering(handler) as provider:
-        reply = await provider.chat(CALL)
+        await provider.count_tokens(CALL)
+        await provider.chat(CALL)
 
-    [request] = requests
-    assert (request.method, request.url.path) == ("POST", "/api/chat")
-    assert b'"model":"qwen3:8b"' in request.content
-    assert reply.tool_calls[0].name == "get_quote"
+    assert requests == ["/api/show", "/api/generate"]  # no second /api/show
 
 
 async def test_a_missing_model_is_model_not_found() -> None:
@@ -140,6 +192,8 @@ async def test_sends_its_load_options_with_every_call() -> None:
     sent: list[bytes] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/api/show":
+            return httpx2.Response(200, content=OTHER_TEMPLATE)
         sent.append(request.content)
         return httpx2.Response(200, content=TOOL_CALL_REPLY)
 

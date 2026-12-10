@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+from collections.abc import Callable
 
 import httpx2
 
@@ -17,6 +18,7 @@ from ai_gateway.providers.base import (
 )
 from ai_gateway.providers.ollama import wire
 from ai_gateway.providers.ollama.options import LoadOptions
+from ai_gateway.providers.ollama.prompt import renderer_for
 from ai_gateway.providers.ollama.tokenizer import PromptTokenCounter
 
 
@@ -41,13 +43,35 @@ class OllamaProvider:
         self._client = client
         self._load = load or LoadOptions()  # the same for every model, set in config
         self._counters: dict[str, PromptTokenCounter] = {}  # per model, built on first use
+        # Per model: how to write its prompt ourselves, or None to let /api/chat do it.
+        self._renderers: dict[str, Callable[[ModelCall], str] | None] = {}
 
     async def chat(self, call: ModelCall) -> ModelReply:
-        response = await self._send("POST", "/api/chat", json=wire.chat_request(call, self._load))
+        """For a chat template we reproduce exactly (Qwen3), we send the prompt ourselves and
+        read the tool calls out of the raw text: /api/chat drops a call whose JSON it can't
+        parse, without a trace. Any other model goes through /api/chat."""
+        render = await self._renderer(call.model)
+        if render is None:
+            request = wire.chat_request(call, self._load)
+            response = await self._send("POST", "/api/chat", json=request)
+        else:
+            request = wire.generate_request(call, render(call), self._load)
+            response = await self._send("POST", "/api/generate", json=request)
         if response.status_code == httpx2.codes.NOT_FOUND:  # Ollama's answer for a missing model
             raise ModelNotFoundError(call.model)
         _raise_for_error(response)
-        return wire.parse_chat_reply(response.content)
+        if render is None:
+            return wire.parse_chat_reply(response.content)
+        return wire.parse_generate_reply(response.content)
+
+    async def _renderer(self, model: str) -> Callable[[ModelCall], str] | None:
+        if model not in self._renderers:
+            response = await self._send("POST", "/api/show", json={"model": model})
+            if response.status_code == httpx2.codes.NOT_FOUND:
+                raise ModelNotFoundError(model)
+            _raise_for_error(response)
+            self._renderers[model] = renderer_for(wire.parse_template(response.content))
+        return self._renderers[model]
 
     async def list_models(self) -> list[ModelInfo]:
         response = await self._send("GET", "/api/tags")
@@ -79,6 +103,7 @@ class OllamaProvider:
             raise ModelNotFoundError(model)
         _raise_for_error(response)
         data = wire.parse_tokenizer_data(model, response.content)
+        self._renderers[model] = renderer_for(data.template)  # saves chat() asking again
         # Building takes ~0.1 s of CPU: run it off the event loop so requests keep flowing.
         counter = await asyncio.to_thread(PromptTokenCounter, data)
         self._counters[model] = counter

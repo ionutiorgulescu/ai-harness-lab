@@ -1,12 +1,14 @@
 """Our token counts against Ollama's own, on the conversation shapes the agent produces.
 
 Needs a local Ollama with qwen3:8b: `uv run pytest -m ollama` (skipped by default and in CI).
-Each case is counted by the gateway, then sent to Ollama for one generated token; the
-prompt token count Ollama reports must match exactly.
+Each case is counted by the gateway, then sent to Ollama's /api/chat (which renders the
+chat template itself) for one generated token; the prompt token count Ollama reports must
+match exactly. The same check proves our raw generation sends the prompt /api/chat would.
 """
 
 from collections.abc import AsyncIterator
 
+import httpx2
 import pytest
 
 from ai_gateway.chat.messages import (
@@ -20,7 +22,12 @@ from ai_gateway.chat.messages import (
     UserMessage,
 )
 from ai_gateway.providers.base import ModelCall
-from ai_gateway.providers.ollama import OllamaProvider, create_ollama_client
+from ai_gateway.providers.ollama import (
+    LoadOptions,
+    OllamaProvider,
+    create_ollama_client,
+    wire,
+)
 
 pytestmark = [pytest.mark.ollama, pytest.mark.anyio]
 
@@ -115,18 +122,36 @@ CASES: dict[str, tuple[list[Message], list[ToolDefinition], bool]] = {
 
 
 @pytest.fixture
-async def ollama() -> AsyncIterator[OllamaProvider]:
+async def client() -> AsyncIterator[httpx2.AsyncClient]:
     async with create_ollama_client("http://127.0.0.1:11434", 300) as client:
-        yield OllamaProvider(client)
+        yield client
+
+
+async def chat_prompt_tokens(client: httpx2.AsyncClient, call: ModelCall) -> int:
+    """Prompt tokens as Ollama's own /api/chat counts them, rendering its template itself."""
+    response = await client.post("/api/chat", json=wire.chat_request(call, LoadOptions()))
+    response.raise_for_status()
+    return wire.parse_chat_reply(response.content).usage.prompt_tokens
 
 
 @pytest.mark.parametrize("case", CASES)
-async def test_count_matches_ollama(ollama: OllamaProvider, case: str) -> None:
+async def test_count_matches_ollama(client: httpx2.AsyncClient, case: str) -> None:
     messages, tools, think = CASES[case]
     call = ModelCall(MODEL, messages, tools, ChatOptions(think=think))
     one_token = ModelCall(MODEL, messages, tools, ChatOptions(think=think, max_tokens=1))
 
-    counted = await ollama.count_tokens(call)
-    reply = await ollama.chat(one_token)
+    counted = await OllamaProvider(client).count_tokens(call)
 
-    assert counted == reply.usage.prompt_tokens
+    assert counted == await chat_prompt_tokens(client, one_token)
+
+
+@pytest.mark.parametrize("case", CASES)
+async def test_raw_generation_sends_the_prompt_chat_would(
+    client: httpx2.AsyncClient, case: str
+) -> None:
+    messages, tools, think = CASES[case]
+    one_token = ModelCall(MODEL, messages, tools, ChatOptions(think=think, max_tokens=1))
+
+    raw = await OllamaProvider(client).chat(one_token)  # Qwen3: generated raw
+
+    assert raw.usage.prompt_tokens == await chat_prompt_tokens(client, one_token)

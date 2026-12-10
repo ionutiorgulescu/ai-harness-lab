@@ -1,4 +1,5 @@
-"""The exact prompt text Ollama builds for a Qwen3 chat, to count its tokens.
+"""The exact prompt text Ollama builds for a Qwen3 chat: to count its tokens, and to send it
+ourselves (raw generation, see raw_output.py).
 
 A reimplementation of the Qwen3 chat template that Ollama 0.40.2 ships (identified by its
 SHA-256 below) and of the Go code that feeds it (template/template.go: `collate` and
@@ -7,7 +8,8 @@ sees e.g. `{get_quote Latest price {object <nil> <nil> [symbol] {...}}}`; we rep
 too, as counting is about what the model reads.
 """
 
-from collections.abc import Mapping, Sequence
+import hashlib
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ai_gateway.chat.messages import AssistantMessage, Message, ToolCall, ToolDefinition
@@ -25,6 +27,12 @@ _TOOLS_OUTRO = (
     "arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n"
     '{"name": <function-name>, "arguments": <args-json-object>}\n</tool_call>'
 )
+
+
+def renderer_for(template: str) -> Callable[[ModelCall], str] | None:
+    """The renderer for a model's chat template, if we have one for exactly that template."""
+    renderers = {QWEN3_TEMPLATE_SHA256: render_qwen3}
+    return renderers.get(hashlib.sha256(template.encode()).hexdigest())
 
 
 @dataclass

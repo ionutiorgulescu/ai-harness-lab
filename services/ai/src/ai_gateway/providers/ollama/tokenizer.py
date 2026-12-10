@@ -5,14 +5,13 @@ the model file, so no tokenizer has to be downloaded. Combined with the exact pr
 text (prompt.py), the count matches what Ollama reports as `prompt_eval_count`.
 """
 
-import hashlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from tokenizers import AddedToken, Regex, Tokenizer, decoders, models, normalizers, pre_tokenizers
 
 from ai_gateway.providers.base import ModelCall, TokenCountingUnsupportedError
-from ai_gateway.providers.ollama.prompt import QWEN3_TEMPLATE_SHA256, render_qwen3
+from ai_gateway.providers.ollama.prompt import renderer_for
 
 # How text is split before byte-pair merging, by the pre-tokenizer name in the model file
 # (the same patterns as llama.cpp and the models' Hugging Face tokenizers).
@@ -22,7 +21,6 @@ _PRE_TOKENIZER_PATTERNS = {
         r"| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"
     ),
 }
-_RENDERERS: dict[str, Callable[[ModelCall], str]] = {QWEN3_TEMPLATE_SHA256: render_qwen3}
 
 # GGUF token types that are matched as whole tokens wherever they appear in the prompt.
 _CONTROL, _USER_DEFINED = 3, 4
@@ -54,8 +52,7 @@ class PromptTokenCounter:
 
 
 def _renderer(data: TokenizerData) -> Callable[[ModelCall], str]:
-    fingerprint = hashlib.sha256(data.template.encode()).hexdigest()
-    if (render := _RENDERERS.get(fingerprint)) is None:
+    if (render := renderer_for(data.template)) is None:
         raise TokenCountingUnsupportedError(data.model, "its chat template is not supported")
     return render
 

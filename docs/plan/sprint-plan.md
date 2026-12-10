@@ -184,7 +184,7 @@ infra/  scripts/  fixtures/  docs/
 | Step queue      | **Proposed:** Postgres `SKIP LOCKED` job table (enqueue in the same transaction as the state change, no dual write) vs RabbitMQ — decided with a short spike | 0013 (block 4.1)  |
 | Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006              |
 | Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                              | 0003, 0007 (done) |
-| Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                               | block 3.3         |
+| Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                               | 0014, 0015 (3.3)  |
 
 ---
 
@@ -251,6 +251,7 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 
 - `docker-java`: one container per run, data mounted read-only, writable workspace, no network, CPU/memory/pids limits, non-root, timeout, truncated output. `run_python` tool.
 - _Done when:_ the agent answers a drawdown question by writing pandas code; a hostile snippet (delete files, fork bomb, network call) is contained and reported.
+- _Outcome:_ qwen3:8b's code-carrying tool calls were dropped by Ollama, so the gateway now reads Qwen3 tool calls from the raw output (ADR 0015). Its pandas drawdowns were right 1 time in 3, so drawdown and volatility became a tested tool (`get_risk_stats`); `run_python` covers the rest. Hostile code through the agent is contained and reported (`RunPythonAgentTest`).
 
 ### Week 4 — Durable runs, guardrails, UI (~15 h)
 

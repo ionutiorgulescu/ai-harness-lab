@@ -54,6 +54,9 @@ def check_tool_calls(
 def _check(
     call_id: str, call: ProposedToolCall, validators: dict[str, Draft202012Validator]
 ) -> ToolCall | InvalidToolCall:
+    if call.problem is not None:  # the call itself couldn't be read
+        issue = ValidationIssue("", _shorten(call.problem))
+        return InvalidToolCall(call_id, call.name, call.arguments, (issue,))
     validator = validators.get(call.name)
     if validator is None:
         offered = ", ".join(sorted(validators)) or "none"
@@ -65,7 +68,9 @@ def _check(
         # Report the errors in what the model wrote, not in our partly repaired copy.
         issues = _issues(validator.iter_errors(call.arguments))
         return InvalidToolCall(call_id, call.name, call.arguments, issues)
-    return ToolCall(id=call_id, name=call.name, arguments=arguments, repairs=tuple(repairs))
+    return ToolCall(
+        id=call_id, name=call.name, arguments=arguments, repairs=(*call.repairs, *repairs)
+    )
 
 
 def _issues(errors: Iterable[ValidationError]) -> tuple[ValidationIssue, ...]:

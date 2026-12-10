@@ -16,6 +16,8 @@ archunit = "1.5.1"
 openapi-generator = "7.27.0"
 wiremock = "3.13.2"
 json-schema-validator = "3.0.9"
+docker-java = "3.7.1" # the transport only, the version Testcontainers uses
+immutables = "2.12.3"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -45,6 +47,12 @@ testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgr
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
 # JSON Schema 2020-12, on Jackson 3 like the rest of the app (the TypeScript side uses ajv)
 json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
+
+# Talks to the Docker Engine over its Unix socket (ADR 0014). Only docker-java's transport, not
+# its full client: that one brings Guava, Bouncy Castle and Jackson 2. Our own small client sits on top.
+docker-java-transport = { module = "com.github.docker-java:docker-java-transport-zerodep", version.ref = "docker-java" }
+# Its classes carry Immutables annotations it doesn't ship; javac needs them to read the classes.
+immutables-annotations = { module = "org.immutables:value-annotations", version.ref = "immutables" }
 
 # Checkers that run inside javac (configured in build-logic)
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }

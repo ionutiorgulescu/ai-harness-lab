@@ -57,3 +57,16 @@ harness:
     # then 1 s. A timeout is never retried: it has already used the whole time limit.
     retries: 2
     retry-backoff: 500ms
+  # Where the agent's code runs: one locked-down container per call (ADR 0014). The locks
+  # themselves (no network, read-only, not root, no privileges) are not settings: they can't be
+  # turned off. These are the limits.
+  sandbox:
+    # Empty: DOCKER_HOST if set, else Docker Desktop's socket, else /var/run/docker.sock.
+    docker-host: ${DOCKER_HOST:}
+    image: ${SANDBOX_IMAGE:sandbox:latest} # docker build -t sandbox services/sandbox
+    timeout: 30s # wall clock; the container is killed after it
+    memory-mb: 512 # no swap on top
+    cpus: 1.0
+    pids: 64 # processes and threads: stops fork bombs
+    workspace-mb: 64 # the writable /workspace (a tmpfs, in memory)
+    output-limit-bytes: 10240 # per stream (stdout, stderr): what the model gets back

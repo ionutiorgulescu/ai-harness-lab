@@ -51,6 +51,7 @@ cd services/api
 ./gradlew :app:importMarketData              # load fixtures/data into Postgres (pnpm data:import)
 ./gradlew :app:importMarketData -Pdir=<folder>
 ./gradlew :app:endToEndTest                  # Java → Python gateway image (scripted) → Postgres
+./gradlew :app:sandboxTest                   # the sandbox runner against hostile code (needs Docker)
 ```
 
 The service and the import need Postgres (`pnpm infra:up` from the root). The tests need
@@ -150,10 +151,11 @@ repaired argument (`"limit": "1"` → `1`) is executed, and a call missing an ar
 rejected by Python and fed back to the model. It has its own Gradle task and CI job because
 it builds a Docker image.
 
-## Market tools
+## Tools
 
 The research agent's tools ([`app/.../tools`](app/src/main/java/lab/aiharness/app/tools)) implement
-core's `Tool` contract over the market-data tables. All are read-only.
+core's `Tool` contract: eight read-only ones over the market-data tables, and `run_python`
+over the sandbox.
 
 | Tool             | Arguments                           | Returns                                             |
 | ---------------- | ----------------------------------- | --------------------------------------------------- |
@@ -162,19 +164,65 @@ core's `Tool` contract over the market-data tables. All are read-only.
 | `get_quote`      | `symbol`                            | Last price, previous close, time of the quote       |
 | `get_key_stats`  | `symbol`                            | Valuation and profitability figures                 |
 | `get_prices`     | `symbol`, `from`, `to`              | A summary (returns, high, low) and bars             |
+| `get_risk_stats` | `symbol`, `from`, `to`              | Max drawdown, volatility, best and worst day        |
 | `get_financials` | `symbol`, `period`                  | Statements, newest first; missing lines left out    |
 | `get_news`       | `symbol`, `limit` (1–10, default 5) | Headlines, labelled as untrusted third-party text   |
+| `run_python`     | `code`                              | What the code printed, run in the sandbox           |
 
 - **Computed, not left to the model.** `get_prices` returns the price change and the total
   return (dividends included, from `adj_close`) instead of asking the model to do arithmetic
   over hundreds of numbers. A period is measured from the last close before `from`, so
   2023-01-01 to 2023-12-31 is the whole of 2023. Bars are daily up to 3 months, weekly up to
   2 years, monthly beyond, so a result stays a few KB.
+- **Common figures are tools, not code.** `get_risk_stats` computes the maximum drawdown
+  (with the peak, the trough and the recovery date), annualized volatility and the best and
+  worst day, on the same path as `get_prices`. Asked for NVDA's 2022 drawdown, qwen3:8b
+  writing its own pandas got it right 1 time in 3; with the tool, 3 in 3. `run_python` is for
+  what no tool computes (correlations, comparisons, moving averages).
+- **`run_python` answers in a way the model can act on.** What the code printed comes back as
+  a result; a traceback (its last lines), a time or memory limit, code that printed nothing,
+  or a sandbox that is down comes back as a failure that says what to change.
 - **Mistakes are answers.** An unknown ticker, an impossible date or `from` after `to` comes
   back as a failure that says how to fix it (`Unknown ticker 'APPL'. Call list_tickers…`). The
   agent loop feeds it to the model like any result. Only a bug throws.
 - **Shown to read.** Prices are rounded to cents for display; every calculation uses the
   stored value.
+
+## Sandbox
+
+[`app/.../sandbox`](app/src/main/java/lab/aiharness/app/sandbox) runs a piece of Python in a
+fresh container from the sandbox image ([`services/sandbox`](../sandbox)), one per call, and
+reports how it went: exit code, stdout, stderr, and whether it timed out, ran out of memory or
+printed more than the limit. Why a container, and what each lock stops:
+[ADR 0014](../../docs/adr/0014-sandbox-for-agent-code.md).
+
+| Piece           | Does                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `DockerEngine`  | Six Docker Engine API calls over docker-java's transport (the Unix socket); builds the container's configuration with every lock |
+| `SandboxRunner` | Create, attach, start, wait (kill at the time limit), and always remove                                                          |
+| `Execution`     | The result. A crash, a timeout or a memory kill is a value the agent reads, not an exception                                     |
+
+- **Locks are code, limits are settings.** No network, read-only filesystem, user 10001, no
+  capabilities, `no-new-privileges` and no log file are fixed in `DockerEngine.createBody`. Time,
+  memory, CPU, processes and output size are `harness.sandbox.*` in `application.yaml`.
+- **Data at `/data`, read-only.** `MarketDataFiles` exports the market data as CSV (one
+  `prices/SYMBOL.csv` per ticker, `securities`, `dividends`, `splits`, `financials`, and a
+  `README.md` describing the columns; no news). `SandboxData` copies it into a Docker volume
+  named after a hash of the content, through a container that is never started, and every run
+  mounts it read-only. Before each run one query checks whether the data changed; only then is
+  it exported again (into a new volume, so a running sandbox never sees half the files). The
+  sandbox asks a `SandboxFiles` port for the files, like the agent loop asks `ModelGateway`.
+- **Output is read live, never stored.** The runner attaches before starting the container and
+  keeps the first 10 KB of stdout and of stderr, dropping the rest as it arrives. Docker writes
+  no log file, so a flood can't fill the disk.
+- **Docker is found, not assumed:** `harness.sandbox.docker-host`, then `DOCKER_HOST`, then
+  Docker Desktop's `~/.docker/run/docker.sock`, then `/var/run/docker.sock`. Nothing connects
+  at start-up: without Docker the service still starts, and a sandbox call says Docker is not
+  reachable.
+- **Tested with hostile code.** `./gradlew :app:sandboxTest` builds the image and runs an
+  endless loop, a fork bomb, a memory hog, network calls, `rmtree` on the image's files, a
+  look for the Docker socket and secrets, and a million lines of output. Each is contained and
+  reported, and no container is left behind. Its own CI job, because it needs Docker.
 
 ## Calling the model gateway
 

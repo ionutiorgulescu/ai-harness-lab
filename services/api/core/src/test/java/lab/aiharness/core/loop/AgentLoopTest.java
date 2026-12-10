@@ -65,7 +65,7 @@ class AgentLoopTest {
     void a_prompt_with_placeholders_left_is_refused() {
         // A model would read "{{today}}" literally; the run never starts.
         assertThatThrownBy(() -> RunRequest.of(SystemPrompt.researchAgent(), "Price of KO?", Toolbox.of()))
-                .hasMessage("Prompt research-agent@v2 still has placeholders [today, market_data]: fill them first");
+                .hasMessage("Prompt research-agent@v3 still has placeholders [today, market_data]: fill them first");
     }
 
     @Nested

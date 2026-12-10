@@ -107,3 +107,38 @@ def test_unusable_ids_are_replaced_and_order_is_kept() -> None:
 
     assert [call.id for call in checked.valid] == ["call_0", "keep-me"]
     assert [call.id for call in checked.invalid] == ["call_1"]
+
+
+def test_a_call_that_could_not_be_read_is_invalid_with_the_reason() -> None:
+    unreadable = ProposedToolCall(
+        id="c1",
+        name="get_quote",
+        arguments='{"name": "get_quote", "arguments": {',
+        problem="The tool call was cut off.",
+    )
+
+    checked = check_tool_calls([unreadable], TOOLS)
+
+    assert checked.valid == ()
+    assert checked.invalid == (
+        InvalidToolCall(
+            id="c1",
+            name="get_quote",
+            raw_arguments='{"name": "get_quote", "arguments": {',
+            errors=(ValidationIssue("", "The tool call was cut off."),),
+        ),
+    )
+
+
+def test_repairs_made_while_reading_the_call_are_kept() -> None:
+    read = ProposedToolCall(
+        id="c1",
+        name="get_history",
+        arguments={"symbol": "KO", "days": "30"},
+        repairs=("1 escape(s) JSON doesn't have (like \\') kept as written",),
+    )
+
+    [call] = check_tool_calls([read], TOOLS).valid
+
+    assert call.repairs[0] == "1 escape(s) JSON doesn't have (like \\') kept as written"
+    assert len(call.repairs) == 2  # plus "30" -> 30
