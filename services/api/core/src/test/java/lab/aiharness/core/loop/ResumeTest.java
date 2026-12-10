@@ -19,7 +19,9 @@ import lab.aiharness.core.json.JsonObject;
 import lab.aiharness.core.json.JsonString;
 import lab.aiharness.core.loop.RunResult.Answered;
 import lab.aiharness.core.tool.Tool;
+import lab.aiharness.core.tool.ToolContext;
 import lab.aiharness.core.tool.ToolResult;
+import lab.aiharness.core.tool.ToolSpec;
 import org.junit.jupiter.api.Test;
 
 /** Stopping a run between pieces and carrying on, as after a crash or a long wait. */
@@ -154,5 +156,39 @@ class ResumeTest {
 
         assertThatThrownBy(() -> new RunState(List.of(), List.of(), done, Map.of(), Usage.NONE, Duration.ZERO, null))
                 .hasMessage("Step 1 has no tool call left to run");
+    }
+
+    @Test
+    void a_tool_call_run_again_after_a_crash_gets_the_same_idempotency_key() {
+        List<String> keys = new ArrayList<>();
+        Tool trade = new Tool() {
+            @Override
+            public ToolSpec spec() {
+                return quotes.spec();
+            }
+
+            @Override
+            public ToolResult execute(JsonObject arguments) {
+                throw new UnsupportedOperationException("needs a context");
+            }
+
+            @Override
+            public ToolResult execute(JsonObject arguments, ToolContext context) {
+                keys.add(context.idempotencyKey());
+                return ToolResult.success(Json.of("done"));
+            }
+        };
+        gateway.then(calls(call("call_1", "get_quote", KO), call("call_2", "get_quote", PEP)));
+        RunRequest stored = request(trade).forRun("run-7");
+        AgentLoop loop = freshLoop(LoopLimits.DEFAULTS);
+        RunState saved = loop.advance(stored, loop.start(stored)); // the model's reply is saved
+
+        RunState lost = loop.advance(stored, saved); // call_1 runs... and the process dies unsaved
+        RunState resumed = freshLoop(LoopLimits.DEFAULTS).advance(stored, saved); // call_1 again
+        RunState done = freshLoop(LoopLimits.DEFAULTS).advance(stored, resumed); // call_2
+
+        assertThat(lost.current()).isNotNull();
+        assertThat(done.current()).isNull();
+        assertThat(keys).containsExactly("run-7:call_1", "run-7:call_1", "run-7:call_2");
     }
 }

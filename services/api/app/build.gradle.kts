@@ -48,7 +48,7 @@ tasks.register<JavaExec>("importMarketData") {
 // End-to-end tests (tagged "e2e"): this service against the real Python gateway image, which
 // plays a script instead of calling a model. Slower (a Docker image build), so not in `check`:
 // ./gradlew :app:endToEndTest
-tasks.test { useJUnitPlatform { excludeTags("e2e", "sandbox") } }
+tasks.test { useJUnitPlatform { excludeTags("e2e", "sandbox", "restart") } }
 
 // Background run workers off in every test: Spring keeps test contexts alive, and workers in one
 // would take jobs queued by another. Tests that need them turn them on and close their context.
@@ -70,6 +70,24 @@ tasks.register<Test>("endToEndTest") {
     dependsOn(buildGatewayImage)
     systemProperty("harness.e2e.gateway-image", gatewayImage)
     outputs.upToDateWhen { false } // the image may have changed even when this module hasn't
+}
+
+// The restart test (tagged "restart"): the service as its own process, killed with SIGKILL mid-run
+// and started again; the run must finish with its side effect done once. Starts JVMs and builds
+// the gateway image, so not in `check`: ./gradlew :app:restartTest
+tasks.register<Test>("restartTest") {
+    group = "verification"
+    description = "Kills the service mid-run, restarts it, and checks that the run finishes once."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("restart") }
+    dependsOn(buildGatewayImage)
+    systemProperty("harness.e2e.gateway-image", gatewayImage)
+    val processClasspath = sourceSets.test.get().runtimeClasspath // the started service's classpath
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dharness.restart.classpath=" + processClasspath.asPath)
+    })
+    outputs.upToDateWhen { false }
 }
 
 // Sandbox tests (tagged "sandbox"): the runner against real Docker and the sandbox image, with

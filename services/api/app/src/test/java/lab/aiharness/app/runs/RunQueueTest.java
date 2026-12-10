@@ -61,7 +61,7 @@ class RunQueueTest {
     private UUID queued() {
         UUID id = UUID.randomUUID();
         RunState state = new RunState(List.of(), List.of(), null, Map.of(), Usage.NONE, Duration.ZERO, null);
-        store.create(id, "q", "test@v1", RunStatus.QUEUED, state, Instant.now(), List.of());
+        store.create(id, "q", "test@v1", RunStatus.QUEUED, state, Instant.now(), List.of(), null);
         queue.enqueue(id);
         return id;
     }

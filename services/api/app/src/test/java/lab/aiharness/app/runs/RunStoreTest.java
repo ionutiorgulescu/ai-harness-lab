@@ -120,7 +120,8 @@ class RunStoreTest {
                 state,
                 NOW,
                 List.of(new NewEvent(
-                        "run.created", JsonObject.builder().put("tools", 9).build())));
+                        "run.created", JsonObject.builder().put("tools", 9).build())),
+                null);
     }
 
     @Test

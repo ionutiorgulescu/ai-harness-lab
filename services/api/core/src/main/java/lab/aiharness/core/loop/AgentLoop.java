@@ -30,6 +30,7 @@ import lab.aiharness.core.loop.RunResult.Outcome;
 import lab.aiharness.core.loop.RunResult.Stopped;
 import lab.aiharness.core.loop.ToolExecution.Status;
 import lab.aiharness.core.tool.Tool;
+import lab.aiharness.core.tool.ToolContext;
 import lab.aiharness.core.tool.ToolResult;
 import org.jspecify.annotations.Nullable;
 
@@ -245,7 +246,8 @@ public final class AgentLoop {
                 return new ToolExecution(call.id(), call.name(), Status.UNKNOWN_TOOL, observation, Duration.ZERO, null);
             }
             try {
-                ToolResult result = tool.get().execute(call.arguments());
+                ToolContext context = new ToolContext(request.idempotencyKey(call.id()));
+                ToolResult result = tool.get().execute(call.arguments(), context);
                 Status status = result instanceof ToolResult.Success ? Status.SUCCEEDED : Status.FAILED;
                 return new ToolExecution(call.id(), call.name(), status, result.observation(), since(started), null);
             } catch (RuntimeException e) {

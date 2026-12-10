@@ -1,0 +1,4 @@
+[
+  { "tool_calls": [{ "name": "record_trade", "arguments": { "symbol": "KO", "quantity": 10 } }] },
+  { "content": "Bought 10 KO on paper." }
+]

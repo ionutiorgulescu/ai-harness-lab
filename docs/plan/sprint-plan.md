@@ -261,6 +261,7 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 - Run state machine with optimistic locking; **one loop step = one queue job** (ADR 0013 decided here with a short spike); idempotency keys so a retried job never places the same order twice.
 - REST: create / get / cancel run; SSE `/runs/{id}/events`. Per-step tokens and latency in events.
 - _Done when:_ killing the Java service mid-run and restarting it resumes the run with no duplicated side effects.
+- _Outcome:_ the loop runs in pieces (one model call or one tool call) saved as `RunState` JSON with an optimistic version; the queue is a Postgres job table with leases and heartbeats (ADR 0013), written in the same transaction as the state. `POST /runs` answers 202 and takes an `Idempotency-Key`; tool calls get a key that is stable across retries; events stream over SSE and resume with `Last-Event-ID`. `RestartTest` kills the service with SIGKILL mid-tool-call and checks the run finishes with the trade recorded once; done live with qwen3:8b too. The approvals, watchlist and paper tables move to the blocks that use them.
 
 **4.2 Guardrails and approvals (5 h)** — building block: Guardrails & HITL
 

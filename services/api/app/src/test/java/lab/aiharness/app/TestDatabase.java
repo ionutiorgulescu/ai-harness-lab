@@ -1,5 +1,8 @@
 package lab.aiharness.app;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -37,5 +40,11 @@ public final class TestDatabase {
             "--spring.datasource.username=" + postgres.getUsername(),
             "--spring.datasource.password=" + postgres.getPassword()
         };
+    }
+
+    /** A plain JDBC connection, for tests that check the database from outside the app. */
+    public static Connection connection() throws SQLException {
+        PostgreSQLContainer postgres = started();
+        return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
     }
 }

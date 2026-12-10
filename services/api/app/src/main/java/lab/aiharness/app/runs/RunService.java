@@ -1,10 +1,14 @@
 package lab.aiharness.app.runs;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +16,7 @@ import java.util.UUID;
 import lab.aiharness.app.config.WorkerProperties;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.app.runs.RunQueue.Job;
+import lab.aiharness.app.runs.RunStore.IdempotencyKey;
 import lab.aiharness.app.runs.RunStore.StoredRun;
 import lab.aiharness.core.gateway.ModelOptions;
 import lab.aiharness.core.loop.AgentLoop;
@@ -19,8 +24,10 @@ import lab.aiharness.core.loop.RunRequest;
 import lab.aiharness.core.loop.RunState;
 import lab.aiharness.core.prompt.SystemPrompt;
 import lab.aiharness.core.tool.Toolbox;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -69,8 +76,47 @@ public class RunService {
         this.clock = clock;
     }
 
+    /** A submitted question's run, and whether it was already there (the same key sent again). */
+    public record Submitted(StoredRun run, boolean replayed) {}
+
     /** Stores a new run, queued: a worker takes it from here. */
     public StoredRun submit(String question) {
+        return create(question, null);
+    }
+
+    /**
+     * Like {@link #submit(String)}, with the request's idempotency key: a key seen before returns
+     * the run it started, instead of starting another (Stripe's {@code Idempotency-Key}).
+     *
+     * @throws IdempotencyKeyReusedException if the key was used before for a different question
+     */
+    public Submitted submit(String question, @Nullable String idempotencyKey) {
+        if (idempotencyKey == null) {
+            return new Submitted(create(question, null), false);
+        }
+        IdempotencyKey key = new IdempotencyKey(idempotencyKey, sha256(question));
+        Optional<Submitted> earlier = replay(key);
+        if (earlier.isPresent()) {
+            return earlier.get();
+        }
+        try {
+            return new Submitted(create(question, key), false);
+        } catch (DuplicateKeyException e) {
+            // The same key arrived twice at once, and the other request's insert won.
+            return replay(key).orElseThrow(() -> e);
+        }
+    }
+
+    private Optional<Submitted> replay(IdempotencyKey key) {
+        return store.findByIdempotencyKey(key.key()).map(earlier -> {
+            if (!earlier.requestHash().equals(key.requestHash())) {
+                throw new IdempotencyKeyReusedException(key.key());
+            }
+            return new Submitted(store.find(earlier.id()).orElseThrow(), true);
+        });
+    }
+
+    private StoredRun create(String question, @Nullable IdempotencyKey key) {
         SystemPrompt filled = prompt();
         RunState state = loop.start(request(filled, question));
         StoredRun run = transaction.execute(tx -> {
@@ -81,7 +127,8 @@ public class RunService {
                     RunStatus.QUEUED,
                     state,
                     clock.instant(),
-                    List.of(RunEvents.created(filled.id(), tools.specs().size())));
+                    List.of(RunEvents.created(filled.id(), tools.specs().size())),
+                    key);
             queue.enqueue(created.id());
             return created;
         });
@@ -159,7 +206,8 @@ public class RunService {
         RunState next;
         Heartbeat heartbeat = Heartbeat.start(queue, job.runId(), workerId, worker);
         try {
-            next = loop.advance(request(prompt(), run.question()), run.state());
+            next = loop.advance(
+                    request(prompt(), run.question()).forRun(run.id().toString()), run.state());
         } catch (RuntimeException e) {
             failed(run, job, workerId, e);
             return;
@@ -228,13 +276,22 @@ public class RunService {
         }
     }
 
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java runtime has SHA-256", e);
+        }
+    }
+
     /**
      * A run's request. Only {@link AgentLoop#start} reads the prompt's text (it becomes the first
      * message, saved with the state); later pieces use the toolbox and options, so rebuilding the
      * prompt on another day doesn't change a run in progress.
      */
     private RunRequest request(SystemPrompt filled, String question) {
-        return new RunRequest(filled, question, tools, null, ModelOptions.DEFAULTS);
+        return new RunRequest(filled, question, tools, null, ModelOptions.DEFAULTS, null);
     }
 
     /**

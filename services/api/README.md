@@ -51,6 +51,7 @@ cd services/api
 ./gradlew :app:importMarketData              # load fixtures/data into Postgres (pnpm data:import)
 ./gradlew :app:importMarketData -Pdir=<folder>
 ./gradlew :app:endToEndTest                  # Java → Python gateway image (scripted) → Postgres
+./gradlew :app:restartTest                   # kill -9 the service mid-run, restart, the run finishes once
 ./gradlew :app:sandboxTest                   # the sandbox runner against hostile code (needs Docker)
 ```
 
@@ -139,12 +140,25 @@ curl -s localhost:8090/runs/<id>                                   # until statu
  "usage": {"promptTokens": 3120, "completionTokens": 210}}
 ```
 
-| Endpoint                 | Does                                                                      |
-| ------------------------ | ------------------------------------------------------------------------- |
-| `POST /runs`             | Queues a question: `202`. A blank or over-long question is a `400`        |
-| `GET /runs/{id}`         | The run as it stands: status, answer once there is one, every step so far |
-| `GET /runs/{id}/events`  | What happened, in order (below)                                           |
-| `POST /runs/{id}/cancel` | Stops a queued or running run: `200`; one that has finished is a `409`    |
+| Endpoint                       | Does                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| `POST /runs`                   | Queues a question: `202`. A blank or over-long question is a `400`        |
+| `GET /runs/{id}`               | The run as it stands: status, answer once there is one, every step so far |
+| `GET /runs/{id}/events`        | What happened, in order (below)                                           |
+| `GET /runs/{id}/events/stream` | The same, live, as Server-Sent Events; closes after the run's last event  |
+| `POST /runs/{id}/cancel`       | Stops a queued or running run: `200`; one that has finished is a `409`    |
+
+**Idempotency keys.** Send `Idempotency-Key: <any string up to 255 characters>` with
+`POST /runs`, and a retry of the same request (after a timeout, say) returns the run it already
+started, with `Idempotent-Replayed: true`, instead of starting another. The same key with a
+different question is a `422`. Tool calls have keys too: the run's id and the model's call id,
+the same on every try. A run resumed after a crash may run a call again (the process died before
+its result was saved); a tool with side effects uses the key to act once.
+
+**Live events.** Each event's SSE `id` is its sequence number. A client that reconnects sends the
+last one it saw as `Last-Event-ID` and gets exactly what it missed, even from a new process after
+a restart (`EventSource` in a browser does this on its own). The stream reads the events table,
+so it sees what any worker in any process saved.
 
 `status` is `queued`, `running`, `answered`, `stopped` (a limit was hit, `harness.agent.*`:
 steps, token budget, time, repeated calls; `stopReason` says which), `failed` (a piece kept
@@ -164,12 +178,38 @@ worker (or this service after a restart) carries on from the last saved piece; a
 keeps failing fails the run after `harness.worker.max-attempts` tries. Settings are under
 `harness.worker` in [application.yaml](app/src/main/resources/application.yaml).
 
+**Demo: kill it mid-run.** With Postgres, Ollama (qwen3:8b) and the gateway (`pnpm ai:serve`)
+running, start the service from its jar (on Java 25) with a short lease, so a dead process's
+runs are picked up after 15 s instead of a minute:
+
+```bash
+./gradlew :app:bootJar
+java -jar app/build/libs/app.jar --harness.worker.lease=15s --harness.worker.heartbeat=5s
+curl -s localhost:8090/runs -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-1' \
+  -d '{"question": "What was KO'"'"'s maximum drawdown in 2022, and how volatile was it?"}'
+curl -sN localhost:8090/runs/<id>/events/stream      # in a second terminal
+```
+
+Kill the service (`kill -9 <pid>`) once a `model.replied` event has arrived, start it again, and
+reconnect with `curl -sN -H 'Last-Event-ID: <last id seen>' …/events/stream`. On 2026-12-10:
+events 1 to 3 (`run.created`, the model asking for `get_risk_stats`, the tool's result) arrived
+before the kill, during the second model call; the new process took the run over when the lease
+ran out, the reconnected stream sent events 4 and 5, and the run was `answered` (KO's 2022
+maximum drawdown −16.66%, volatility 19.68%) with the first reply and the tool call kept, not
+redone. Sending the original `POST` again returned the same run, `Idempotent-Replayed: true`.
+
 **Tests.** [`RunQueueTest`](app/src/test/java/lab/aiharness/app/runs/RunQueueTest.java) checks
 the job table's SQL (eight workers claiming twenty jobs at once never get the same one);
 [`RunServiceTest`](app/src/test/java/lab/aiharness/app/runs/RunServiceTest.java) plays the
 workers itself to kill one mid-run, fail a piece every try, and cancel during a model call;
 [`RunWorkerTest`](app/src/test/java/lab/aiharness/app/runs/RunWorkerTest.java) runs ten runs
-through two real workers. Workers are off in every other test, since Spring keeps test contexts
+through two real workers.
+[`RestartTest`](app/src/test/java/lab/aiharness/app/restart/RestartTest.java) is the demo,
+automated: it starts the service as its own process with a test tool that records a trade
+(standing in for paper trading), kills it with SIGKILL while the "broker" is slow, starts a new
+process, and checks that the run finishes, the model's saved reply isn't asked for again, the
+trade is recorded once (the rerun call sees its key and says so), and a client following the
+stream across both processes sees every event exactly once. Workers are off in every other test, since Spring keeps test contexts
 alive and workers in one would take another's jobs.
 [`RunControllerTest`](app/src/test/java/lab/aiharness/app/runs/RunControllerTest.java)
 replaces the gateway with a scripted model in the same JVM.

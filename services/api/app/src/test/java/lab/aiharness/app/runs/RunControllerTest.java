@@ -15,12 +15,16 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Stream;
 import lab.aiharness.app.TestDatabase;
 import lab.aiharness.app.marketdata.MarketDataImporter;
 import lab.aiharness.core.conversation.SystemMessage;
@@ -32,6 +36,7 @@ import lab.aiharness.core.gateway.ModelReply.FinishReason;
 import lab.aiharness.core.gateway.ModelReply.Usage;
 import lab.aiharness.core.gateway.ModelRequest;
 import lab.aiharness.core.json.JsonObject;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -246,6 +251,134 @@ class RunControllerTest {
     }
 
     @Test
+    void the_same_idempotency_key_gives_the_same_run_and_starts_nothing_new() throws Exception {
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        String key = "retry-" + UUID.randomUUID();
+
+        HttpResponse<String> first = post("{\"question\": \"Hi?\"}", key);
+        HttpResponse<String> again = post("{\"question\": \"  Hi?  \"}", key); // the same question
+        HttpResponse<String> other = post("{\"question\": \"Bye?\"}", key);
+        HttpResponse<String> blank = post("{\"question\": \"Hi?\"}", " ");
+
+        String id = JSON.readTree(first.body()).get("id").asString();
+        assertThat(first.statusCode()).isEqualTo(202);
+        assertThat(first.headers().firstValue("idempotent-replayed")).isEmpty();
+        assertThat(again.statusCode()).isEqualTo(202);
+        assertThat(JSON.readTree(again.body()).get("id").asString()).isEqualTo(id);
+        assertThat(again.headers().firstValue("idempotent-replayed")).hasValue("true");
+        assertThat(other.statusCode()).isEqualTo(422);
+        assertThat(JSON.readTree(other.body()).get("detail").asString())
+                .isEqualTo("Idempotency key '" + key + "' was already used for a different question");
+        assertThat(blank.statusCode()).isEqualTo(400);
+        waitForEnd(id);
+        assertThat(model.requests).hasSize(1); // one run, one model call
+    }
+
+    @Test
+    void a_blank_or_over_long_key_is_a_problem_response_and_starts_nothing() throws Exception {
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        HttpResponse<String> blank = post("{\"question\": \"Hi?\"}", "   ");
+        HttpResponse<String> tooLong = post("{\"question\": \"Hi?\"}", "k".repeat(256));
+        HttpResponse<String> longest = post("{\"question\": \"Hi?\"}", "k".repeat(255));
+
+        for (HttpResponse<String> rejected : List.of(blank, tooLong)) {
+            assertThat(rejected.statusCode()).isEqualTo(400);
+            assertThat(rejected.headers().firstValue("content-type")).hasValue("application/problem+json");
+        }
+        assertThat(longest.statusCode()).isEqualTo(202);
+        waitForEnd(JSON.readTree(longest.body()).get("id").asString());
+        assertThat(model.requests).hasSize(1); // only the valid request started a run
+    }
+
+    @Test
+    void the_same_key_sent_ten_times_at_once_starts_one_run() throws Exception {
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        String key = "burst-" + UUID.randomUUID();
+        List<Future<HttpResponse<String>>> responses = new ArrayList<>();
+
+        try (var clients = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 10; i++) {
+                responses.add(clients.submit(() -> post("{\"question\": \"Hi?\"}", key)));
+            }
+        }
+
+        Set<String> ids = new HashSet<>();
+        for (Future<HttpResponse<String>> response : responses) {
+            assertThat(response.get().statusCode()).isEqualTo(202);
+            ids.add(JSON.readTree(response.get().body()).get("id").asString());
+        }
+        assertThat(ids).hasSize(1);
+        waitForEnd(ids.iterator().next());
+        assertThat(model.requests).hasSize(1);
+    }
+
+    @Test
+    void the_event_stream_sends_each_event_as_it_happens_and_then_closes() throws Exception {
+        model.hold = new CountDownLatch(1);
+        ToolCall call = new ToolCall(
+                "call_1",
+                "get_quote",
+                JsonObject.builder().put("symbol", "ACME").build());
+        model.replies.add(reply("", List.of(call), FinishReason.TOOL_CALLS, new Usage(500, 30)));
+        model.replies.add(reply("ACME is at $127.50.", List.of(), FinishReason.STOP, new Usage(900, 12)));
+        String id = JSON.readTree(post("{\"question\": \"What is ACME at?\"}").body())
+                .get("id")
+                .asString();
+
+        HttpResponse<Stream<String>> stream = openStream(id, null); // opened before anything happened
+        model.hold.countDown();
+        List<String> lines = stream.body().toList(); // ends when the server closes the stream
+
+        assertThat(stream.statusCode()).isEqualTo(200);
+        assertThat(stream.headers().firstValue("content-type").orElseThrow()).startsWith("text/event-stream");
+        assertThat(ids(lines)).containsExactly("1", "2", "3", "4", "5");
+        assertThat(lines.stream().filter(line -> line.startsWith("event:")))
+                .containsExactly(
+                        "event:run.created",
+                        "event:model.replied",
+                        "event:tool.finished",
+                        "event:model.replied",
+                        "event:run.finished");
+        assertThat(lines) // jsonb keeps keys in its own order, so look for the field
+                .anyMatch(line -> line.startsWith("data:") && line.contains("\"callId\":\"call_1\""));
+    }
+
+    @Test
+    void a_client_that_reconnects_gets_only_what_it_missed() throws Exception {
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        String id =
+                JSON.readTree(post("{\"question\": \"Hi?\"}").body()).get("id").asString();
+        waitForEnd(id);
+
+        List<String> rest = openStream(id, "1").body().toList();
+        List<String> none = openStream(id, "3").body().toList();
+        HttpResponse<Stream<String>> unknown = openStream(UUID.randomUUID().toString(), null);
+
+        assertThat(ids(rest)).containsExactly("2", "3"); // model.replied, run.finished
+        assertThat(ids(none)).isEmpty();
+        assertThat(unknown.statusCode()).isEqualTo(404);
+    }
+
+    private HttpResponse<Stream<String>> openStream(String id, @Nullable String lastEventId)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + port + "/runs/" + id + "/events/stream"))
+                .header("Accept", "text/event-stream")
+                .timeout(Duration.ofSeconds(10));
+        if (lastEventId != null) {
+            request.header("Last-Event-ID", lastEventId);
+        }
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofLines());
+    }
+
+    private static List<String> ids(List<String> lines) {
+        return lines.stream()
+                .filter(line -> line.startsWith("id:"))
+                .map(line -> line.substring(3))
+                .toList();
+    }
+
+    @Test
     void an_unknown_run_is_a_404_problem_and_a_bad_id_a_400() throws Exception {
         HttpResponse<String> unknown = get("/runs/" + UUID.randomUUID());
         HttpResponse<String> unknownEvents = get("/runs/" + UUID.randomUUID() + "/events");
@@ -300,6 +433,15 @@ class RunControllerTest {
 
     private HttpResponse<String> post(String body) throws IOException, InterruptedException {
         return postTo("/runs", body);
+    }
+
+    private HttpResponse<String> post(String body, String idempotencyKey) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/runs"))
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", idempotencyKey)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> postTo(String path, String body) throws IOException, InterruptedException {

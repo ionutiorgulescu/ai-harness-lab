@@ -66,12 +66,21 @@ public class RunStore {
         }
     }
 
+    /** A request's idempotency key and the hash of what was asked with it. */
+    public record IdempotencyKey(String key, String requestHash) {}
+
     /** An event to append: its type and figures. The store numbers and times it. */
     public record NewEvent(String type, JsonObject data) {}
 
     /** An event as saved. */
     public record RunEvent(int seq, String type, JsonObject data, Instant createdAt) {}
 
+    /**
+     * Stores a new run.
+     *
+     * @param idempotency the request's key, if it had one
+     * @throws org.springframework.dao.DuplicateKeyException if a run already has that key
+     */
     @Transactional
     public StoredRun create(
             UUID id,
@@ -80,14 +89,19 @@ public class RunStore {
             RunStatus status,
             RunState state,
             Instant now,
-            List<NewEvent> events) {
+            List<NewEvent> events,
+            @Nullable IdempotencyKey idempotency) {
         if (status.isFinal()) {
             throw new IllegalArgumentException("A run starts queued or running, not " + status.value());
         }
         jdbc.sql("""
-                        insert into runs (id, question, prompt_id, status, state, version, created_at, updated_at)
-                        values (:id, :question, :promptId, :status, cast(:state as jsonb), 0, :now, :now)
+                        insert into runs (id, question, prompt_id, status, state, version, created_at, updated_at,
+                            idempotency_key, request_hash)
+                        values (:id, :question, :promptId, :status, cast(:state as jsonb), 0, :now, :now,
+                            :key, :hash)
                         """)
+                .param("key", idempotency == null ? null : idempotency.key())
+                .param("hash", idempotency == null ? null : idempotency.requestHash())
                 .param("id", id)
                 .param("question", question)
                 .param("promptId", promptId)
@@ -154,18 +168,35 @@ public class RunStore {
                         """).param("id", id).query(RunStore::run).optional();
     }
 
-    public List<RunEvent> events(UUID id) {
+    /** The run created with this idempotency key, and the hash of the request that created it. */
+    public Optional<Keyed> findByIdempotencyKey(String key) {
+        return jdbc.sql("select id, request_hash from runs where idempotency_key = :key")
+                .param("key", key)
+                .query((rs, row) -> new Keyed(rs.getObject("id", UUID.class), rs.getString("request_hash")))
+                .optional();
+    }
+
+    /** A run found by its idempotency key. */
+    public record Keyed(UUID id, String requestHash) {}
+
+    /** The run's events after {@code afterSeq}, in order. */
+    public List<RunEvent> eventsAfter(UUID id, int afterSeq) {
         return jdbc.sql("""
                         select seq, type, data::text as data, created_at
-                        from run_events where run_id = :id order by seq
+                        from run_events where run_id = :id and seq > :after order by seq
                         """)
                 .param("id", id)
+                .param("after", afterSeq)
                 .query((rs, row) -> new RunEvent(
                         rs.getInt("seq"),
                         rs.getString("type"),
                         object(rs.getString("data")),
                         instant(rs, "created_at")))
                 .list();
+    }
+
+    public List<RunEvent> events(UUID id) {
+        return eventsAfter(id, 0);
     }
 
     private void append(UUID id, int lastSeq, Instant now, List<NewEvent> events) {
