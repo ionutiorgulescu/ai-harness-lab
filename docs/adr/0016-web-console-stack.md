@@ -40,7 +40,11 @@ web:dev` serves it and forwards `/api/*` to the Java service, so the browser see
   `type`, `data`, `createdAt`), the same as `GET /runs/{id}/events`. On a dropped connection
   `EventSource` reconnects with `Last-Event-ID`; events are merged by `seq`, so none is shown
   twice. The client closes the stream after the run's last event.
-- **React Router** (library mode): `/` and `/runs/:id`.
+- **React Router** (library mode): `/` and `/runs/:id`, with the runs list beside both.
+- **The runs list pages with a cursor, not an offset.** `GET /runs?cursor=…` continues after
+  the last run the client saw (by creation time, then id), so runs asked meanwhile don't shift
+  the pages. The list is read again every 3 s only while one of its runs is queued or running;
+  a run's own page has the live stream.
 - **CSS Modules and CSS variables**, no UI kit: the console's dark HUD look is our own design
   (`docs/design/run-console-prototype.html`).
 - **Vitest + Testing Library** in jsdom, with a fake `EventSource` and a stubbed `fetch`.

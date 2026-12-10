@@ -28,7 +28,8 @@
   margin-top: 14px;
 }
 
-@media (max-width: 1000px) {
+/* By the page's own width (the runs rail takes some), not the window's: see Console.module.css. */
+@container console-page (max-width: 1000px) {
   .page {
     grid-template-columns: minmax(0, 1fr);
   }

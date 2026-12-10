@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeEventSource, run } from '../test/fixtures';
-import { found, json, renderApp } from '../test/render';
+import { found, isRunsList, json, pageRequests, renderApp } from '../test/render';
 
 describe('the question box', () => {
   const fetch = vi.fn<(request: Request) => Promise<Response>>();
@@ -22,20 +22,24 @@ describe('the question box', () => {
     await userEvent.type(screen.getByLabelText('Your question'), '   {Enter}');
 
     expect(screen.getByRole('alert')).toHaveTextContent('Type a question first');
-    expect(fetch).not.toHaveBeenCalled();
+    expect(pageRequests(fetch.mock.calls)).toEqual([]);
   });
 
   it('posts the question with an idempotency key on Enter, then opens the run', async () => {
     fetch.mockImplementation((request) =>
       Promise.resolve(
-        request.method === 'POST' ? json(run({ status: 'queued' }), 202) : json(run()),
+        isRunsList(request)
+          ? json({ items: [] })
+          : request.method === 'POST'
+            ? json(run({ status: 'queued' }), 202)
+            : json(run()),
       ),
     );
     renderApp('/');
 
     await userEvent.type(screen.getByLabelText('Your question'), '  KO in 2022?  {Enter}');
 
-    const post = found(fetch.mock.calls[0]?.[0], 'a request');
+    const post = found(pageRequests(fetch.mock.calls)[0], 'a request');
     expect(post.method).toBe('POST');
     expect(new URL(post.url).pathname).toBe('/api/runs');
     expect(await post.clone().json()).toEqual({ question: 'KO in 2022?' });
@@ -52,12 +56,14 @@ describe('the question box', () => {
     await userEvent.type(box, 'one{Shift>}{Enter}{/Shift}two');
 
     expect(box).toHaveValue('one\ntwo');
-    expect(fetch).not.toHaveBeenCalled();
+    expect(pageRequests(fetch.mock.calls)).toEqual([]);
   });
 
   it("shows the API's problem detail when the question is refused", async () => {
-    fetch.mockResolvedValue(
-      json({ title: 'Bad Request', status: 400, detail: 'question: must not be blank' }, 400),
+    fetch.mockImplementation(() =>
+      Promise.resolve(
+        json({ title: 'Bad Request', status: 400, detail: 'question: must not be blank' }, 400),
+      ),
     );
     renderApp('/');
 

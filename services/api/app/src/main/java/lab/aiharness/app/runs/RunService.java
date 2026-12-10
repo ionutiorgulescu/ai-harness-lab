@@ -148,6 +148,20 @@ public class RunService {
         return store.find(id);
     }
 
+    /** A page of the runs list, and where the next one starts (none after the last page). */
+    public record RunPage(List<StoredRun> runs, @Nullable RunCursor next) {}
+
+    /** Up to {@code limit} runs, newest first, after {@code after} (from the newest if null). */
+    public RunPage page(int limit, @Nullable RunCursor after) {
+        List<StoredRun> found = store.page(limit + 1, after); // one more says whether a next page exists
+        if (found.size() <= limit) {
+            return new RunPage(found, null);
+        }
+        List<StoredRun> runs = found.subList(0, limit);
+        StoredRun last = runs.getLast();
+        return new RunPage(List.copyOf(runs), new RunCursor(last.createdAt(), last.id()));
+    }
+
     public List<RunStore.RunEvent> events(UUID id) {
         return store.events(id);
     }

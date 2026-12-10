@@ -51,3 +51,10 @@
   font: 12px var(--mono);
   color: var(--red);
 }
+
+/* On a phone the box needs the width; Enter still asks. */
+@media (max-width: 600px) {
+  .hint {
+    display: none;
+  }
+}

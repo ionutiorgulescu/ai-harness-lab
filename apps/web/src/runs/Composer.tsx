@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, askQuestion } from '../api/client';
@@ -14,6 +14,7 @@ const MAX = 2000; // the contract's limit
  */
 export function Composer() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const thread = useThread();
   const [text, setText] = useState('');
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -24,6 +25,7 @@ export function Composer() {
     retry: (failures, error) => failures < 1 && !(error instanceof ApiError && error.status < 500),
     onSuccess: async (run) => {
       setText('');
+      void queryClient.invalidateQueries({ queryKey: ['runs'] }); // the new run tops the list
       thread.add(run.id);
       await navigate(`/runs/${run.id}`);
     },

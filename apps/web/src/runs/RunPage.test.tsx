@@ -2,7 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EVENTS, FakeEventSource, RUN_ID, run } from '../test/fixtures';
-import { found, json, renderApp } from '../test/render';
+import { found, isRunsList, json, renderApp } from '../test/render';
 
 describe('a run, live', () => {
   const fetch = vi.fn<(request: Request) => Promise<Response>>();
@@ -13,7 +13,11 @@ describe('a run, live', () => {
     current = run();
     fetch.mockImplementation((request) =>
       Promise.resolve(
-        request.method === 'POST' ? json({ ...current, status: 'cancelled' }) : json(current),
+        isRunsList(request)
+          ? json({ items: [] })
+          : request.method === 'POST'
+            ? json({ ...current, status: 'cancelled' })
+            : json(current),
       ),
     );
     vi.stubGlobal('fetch', fetch);
@@ -76,8 +80,10 @@ describe('a run, live', () => {
   });
 
   it('says so when the run does not exist', async () => {
-    fetch.mockResolvedValue(
-      json({ title: 'Not Found', status: 404, detail: `No run with id ${RUN_ID}` }, 404),
+    fetch.mockImplementation(() =>
+      Promise.resolve(
+        json({ title: 'Not Found', status: 404, detail: `No run with id ${RUN_ID}` }, 404),
+      ),
     );
     renderApp(`/runs/${RUN_ID}`);
 

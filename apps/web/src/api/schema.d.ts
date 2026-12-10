@@ -8,7 +8,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List runs, newest first
+         * @description A page of runs, newest first, each as a short summary. To read on, send the page's
+         *     `next` back as `cursor`. A cursor continues after the last run you saw, so runs asked
+         *     in the meantime don't shift the pages: nothing is shown twice or skipped.
+         */
+        get: operations["listRuns"];
         put?: never;
         /**
          * Ask a question
@@ -151,6 +157,29 @@ export interface components {
             usage: components["schemas"]["Usage"];
             /** Format: date-time */
             createdAt: string;
+        };
+        RunPage: {
+            items: components["schemas"]["RunSummary"][];
+            /** @description The cursor for the next page; absent on the last page. Opaque. */
+            next?: string;
+        };
+        /** @description A run in a list; read the run itself for its steps and answer. */
+        RunSummary: {
+            /** Format: uuid */
+            id: string;
+            question: string;
+            status: components["schemas"]["RunStatus"];
+            /** @description Model calls so far. */
+            steps: number;
+            /** @description Prompt and completion tokens so far. */
+            tokens: number;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Present once the run has ended.
+             */
+            finishedAt?: string;
         };
         /** @enum {string} */
         StopReason: "MAX_STEPS" | "TOKEN_BUDGET" | "TIMEOUT" | "REPEATED_CALL" | "TRUNCATED" | "NO_ANSWER" | "MODEL_FAILED";
@@ -394,6 +423,32 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listRuns: {
+        parameters: {
+            query?: {
+                /** @description How many runs per page. */
+                limit?: number;
+                /** @description The `next` of the page before; leave it out for the first page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
     askQuestion: {
         parameters: {
             query?: never;

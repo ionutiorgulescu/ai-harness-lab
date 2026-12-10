@@ -168,6 +168,25 @@ public class RunStore {
                         """).param("id", id).query(RunStore::run).optional();
     }
 
+    /**
+     * Up to {@code limit} runs, newest first, starting just after {@code after} (or at the newest
+     * run). Ordered by creation time, then id, so runs created at the same instant keep one order.
+     */
+    public List<StoredRun> page(int limit, @Nullable RunCursor after) {
+        String where = after == null ? "" : "where (created_at, id) < (:at, :id)";
+        var query = jdbc.sql("""
+                        select id, question, prompt_id, status, state::text as state, version, created_at,
+                            updated_at, finished_at
+                        from runs %s
+                        order by created_at desc, id desc
+                        limit :limit
+                        """.formatted(where)).param("limit", limit);
+        if (after != null) {
+            query = query.param("at", utc(after.createdAt())).param("id", after.id());
+        }
+        return query.query(RunStore::run).list();
+    }
+
     /** The run created with this idempotency key, and the hash of the request that created it. */
     public Optional<Keyed> findByIdempotencyKey(String key) {
         return jdbc.sql("select id, request_hash from runs where idempotency_key = :key")

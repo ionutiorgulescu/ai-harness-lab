@@ -414,6 +414,40 @@ class RunControllerTest {
     }
 
     @Test
+    void runs_are_listed_newest_first_a_page_at_a_time() throws Exception {
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        model.replies.add(reply("Hi again.", List.of(), FinishReason.STOP, new Usage(120, 3)));
+        String older = askAndWait("{\"question\": \"Hi?\"}").get("id").asString();
+        String newer = askAndWait("{\"question\": \"Hi again?\"}").get("id").asString();
+
+        HttpResponse<String> first = get("/runs?limit=1");
+        JsonNode page = JSON.readTree(first.body());
+        HttpResponse<String> second =
+                get("/runs?limit=1&cursor=" + page.get("next").asString());
+
+        assertThat(first.statusCode()).isEqualTo(200);
+        JsonNode summary = page.get("items").get(0);
+        assertThat(summary.get("id").asString()).isEqualTo(newer);
+        assertThat(summary.get("question").asString()).isEqualTo("Hi again?");
+        assertThat(summary.get("status").asString()).isEqualTo("answered");
+        assertThat(summary.get("steps").asInt()).isEqualTo(1);
+        assertThat(summary.get("tokens").asInt()).isEqualTo(123);
+        assertThat(summary.has("finishedAt")).isTrue();
+        assertThat(JSON.readTree(second.body()).get("items").get(0).get("id").asString())
+                .isEqualTo(older);
+    }
+
+    @Test
+    void a_bad_page_size_or_cursor_is_a_400_problem() throws Exception {
+        for (String query : List.of("limit=0", "limit=51", "limit=ten", "cursor=not-a-cursor")) {
+            HttpResponse<String> response = get("/runs?" + query);
+
+            assertThat(response.statusCode()).as(query).isEqualTo(400);
+            assertThat(response.headers().firstValue("content-type")).as(query).hasValue("application/problem+json");
+        }
+    }
+
+    @Test
     void a_blank_question_is_a_problem_response() throws Exception {
         HttpResponse<String> response = post("{\"question\": \"   \"}");
 

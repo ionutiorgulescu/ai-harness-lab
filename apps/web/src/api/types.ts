@@ -4,6 +4,8 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 export type Run = Schemas['Run'];
+export type RunPage = Schemas['RunPage'];
+export type RunSummary = Schemas['RunSummary'];
 export type RunStatus = Schemas['RunStatus'];
 export type Step = Schemas['Step'];
 export type ToolCall = Schemas['ToolCall'];

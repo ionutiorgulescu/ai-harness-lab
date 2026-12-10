@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { Problem, Run } from './types';
+import type { Problem, Run, RunPage } from './types';
 
 /**
  * The typed HTTP client for the Java API, generated from the contract: paths, parameters and
@@ -23,7 +23,7 @@ export class ApiError extends Error {
   }
 }
 
-function unwrap(result: { data?: Run; error?: Problem; response: Response }): Run {
+function unwrap<T>(result: { data?: T; error?: Problem; response: Response }): T {
   if (result.data) return result.data;
   throw new ApiError(result.response.status, result.error);
 }
@@ -39,6 +39,11 @@ export async function askQuestion(question: string, idempotencyKey: string): Pro
       params: { header: { 'Idempotency-Key': idempotencyKey } },
     }),
   );
+}
+
+/** A page of runs, newest first; `cursor` is the previous page's `next`. */
+export async function listRuns(cursor?: string): Promise<RunPage> {
+  return unwrap(await api.GET('/runs', { params: { query: cursor ? { cursor } : {} } }));
 }
 
 export async function getRun(id: string): Promise<Run> {

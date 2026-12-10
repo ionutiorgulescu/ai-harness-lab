@@ -39,6 +39,40 @@ tags:
 
 paths:
   /runs:
+    get:
+      operationId: listRuns
+      tags: [runs]
+      summary: List runs, newest first
+      description: |
+        A page of runs, newest first, each as a short summary. To read on, send the page's
+        `next` back as `cursor`. A cursor continues after the last run you saw, so runs asked
+        in the meantime don't shift the pages: nothing is shown twice or skipped.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: How many runs per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          description: The `next` of the page before; leave it out for the first page.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: A page of runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
     post:
       operationId: askQuestion
       tags: [runs]
@@ -277,6 +311,46 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    RunPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunSummary'
+        next:
+          type: string
+          description: The cursor for the next page; absent on the last page. Opaque.
+
+    RunSummary:
+      type: object
+      description: A run in a list; read the run itself for its steps and answer.
+      required: [id, question, status, steps, tokens, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        question:
+          type: string
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        steps:
+          type: integer
+          minimum: 0
+          description: Model calls so far.
+        tokens:
+          type: integer
+          minimum: 0
+          description: Prompt and completion tokens so far.
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          description: Present once the run has ended.
 
     StopReason:
       type: string

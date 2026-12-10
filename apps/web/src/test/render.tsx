@@ -1,9 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
-import { Composer } from '../runs/Composer';
-import { HomePage } from '../runs/HomePage';
-import { RunPage } from '../runs/RunPage';
+import { MemoryRouter } from 'react-router';
+import { Console } from '../Console';
 import { ThreadProvider } from '../runs/thread';
 
 /** The app as App.tsx builds it, at `path`, with no retries (failures show at once). */
@@ -15,11 +13,7 @@ export function renderApp(path: string) {
     <QueryClientProvider client={queryClient}>
       <ThreadProvider>
         <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/runs/:id" element={<RunPage />} />
-          </Routes>
-          <Composer />
+          <Console />
         </MemoryRouter>
       </ThreadProvider>
     </QueryClientProvider>,
@@ -36,4 +30,14 @@ export function json(body: unknown, status = 200): Response {
 export function found<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw new Error(`Expected ${what}`);
   return value;
+}
+
+/** The runs list request the rail sends on every page. */
+export function isRunsList(request: Request): boolean {
+  return request.method === 'GET' && new URL(request.url).pathname === '/api/runs';
+}
+
+/** The requests that are not the rail's list: what a test about a page sent. */
+export function pageRequests(calls: readonly (readonly [Request])[]): Request[] {
+  return calls.map(([request]) => request).filter((request) => !isRunsList(request));
 }
