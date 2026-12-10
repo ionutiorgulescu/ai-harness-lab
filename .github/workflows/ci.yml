@@ -187,6 +187,9 @@ jobs:
       # Builds the gateway image (services/ai), then runs the e2e-tagged tests with
       # Testcontainers: POST /runs, the real gateway playing a script, the tools, Postgres.
       - run: ./gradlew :app:endToEndTest
+      # The service as its own process, killed with SIGKILL mid-run and started again: the run
+      # must finish with its side effect done once.
+      - run: ./gradlew :app:restartTest
 
   sandbox-runner:
     name: Sandbox — the Java runner against hostile code

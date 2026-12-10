@@ -174,17 +174,17 @@ infra/  scripts/  fixtures/  docs/
 
 ### Stack decisions
 
-| Concern         | Decision                                                                                                                                                     | ADR               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
-| Service split   | Java control plane, Python model gateway, TypeScript UI + data tooling                                                                                       | 0008              |
-| Java            | Java 25 (LTS), Spring Boot 4.2, Spring MVC on **virtual threads**, Gradle 9 Kotlin DSL                                                                       | 0012 (block 3.1)  |
-| Persistence     | Postgres 18, **Flyway** migrations, **Spring `JdbcClient`** (explicit SQL, no ORM magic for an event log and state machine)                                  | 0009              |
-| Java ↔ Python   | HTTP/JSON, **contract-first OpenAPI**; Java client generated from the spec                                                                                   | 0010              |
-| Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx2` (async), `pydantic-settings`                                                                               | 0011 (block 2.1)  |
-| Step queue      | **Proposed:** Postgres `SKIP LOCKED` job table (enqueue in the same transaction as the state change, no dual write) vs RabbitMQ — decided with a short spike | 0013 (block 4.1)  |
-| Events / Lambda | LocalStack SQS + Lambda                                                                                                                                      | 0006              |
-| Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                              | 0003, 0007 (done) |
-| Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                               | 0014, 0015 (3.3)  |
+| Concern         | Decision                                                                                                                                       | ADR               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Service split   | Java control plane, Python model gateway, TypeScript UI + data tooling                                                                         | 0008              |
+| Java            | Java 25 (LTS), Spring Boot 4.2, Spring MVC on **virtual threads**, Gradle 9 Kotlin DSL                                                         | 0012 (block 3.1)  |
+| Persistence     | Postgres 18, **Flyway** migrations, **Spring `JdbcClient`** (explicit SQL, no ORM magic for an event log and state machine)                    | 0009              |
+| Java ↔ Python   | HTTP/JSON, **contract-first OpenAPI**; Java client generated from the spec                                                                     | 0010              |
+| Python          | Python 3.14, `uv`, FastAPI, Pydantic v2, `httpx2` (async), `pydantic-settings`                                                                 | 0011 (block 2.1)  |
+| Step queue      | Postgres `SKIP LOCKED` job table with leases (enqueue in the same transaction as the state change, no dual write); RabbitMQ and SQS considered | 0013 (block 4.1)  |
+| Events / Lambda | LocalStack SQS + Lambda                                                                                                                        | 0006              |
+| Models          | Ollama on the host; `qwen3:8b` default, `qwen3.8:27b` for evals                                                                                | 0003, 0007 (done) |
+| Sandbox         | Docker via `docker-java`, Python image with pandas, no network                                                                                 | 0014, 0015 (3.3)  |
 
 ---
 
@@ -261,6 +261,7 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 - Run state machine with optimistic locking; **one loop step = one queue job** (ADR 0013 decided here with a short spike); idempotency keys so a retried job never places the same order twice.
 - REST: create / get / cancel run; SSE `/runs/{id}/events`. Per-step tokens and latency in events.
 - _Done when:_ killing the Java service mid-run and restarting it resumes the run with no duplicated side effects.
+- _Outcome:_ the loop runs in pieces (one model call or one tool call) saved as `RunState` JSON with an optimistic version; the queue is a Postgres job table with leases and heartbeats (ADR 0013), written in the same transaction as the state. `POST /runs` answers 202 and takes an `Idempotency-Key`; tool calls get a key that is stable across retries; events stream over SSE and resume with `Last-Event-ID`. `RestartTest` kills the service with SIGKILL mid-tool-call and checks the run finishes with the trade recorded once; done live with qwen3:8b too. The approvals, watchlist and paper tables move to the blocks that use them.
 
 **4.2 Guardrails and approvals (5 h)** — building block: Guardrails & HITL
 
