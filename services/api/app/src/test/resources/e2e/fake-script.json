@@ -1,0 +1,13 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_prices",
+        "arguments": { "symbol": "ACME", "from": "2023-01-01", "to": "2023-12-31" }
+      },
+      { "name": "get_news", "arguments": { "symbol": "ACME", "limit": "1" } },
+      { "name": "get_quote", "arguments": {} }
+    ]
+  },
+  { "content": "ACME's total return in 2023 was 27.50%, dividends included." }
+]

@@ -11,6 +11,9 @@ spring:
       enabled: true # each request runs on its own cheap virtual thread; blocking code stays simple
   # Postgres from infra/docker-compose.yml (pnpm infra:up). Flyway applies db/migration at
   # start-up. The password default is the local development one from .env.example, not a secret.
+  mvc:
+    problemdetails:
+      enabled: true # errors as RFC 9457 problem responses, like the gateway's
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:5433}/${POSTGRES_DB:harness}?reWriteBatchedInserts=true
     username: ${POSTGRES_USER:harness}
@@ -39,6 +42,12 @@ logging:
         name: api # the service name in JSON logs
 
 harness:
+  # When a run stops: whichever limit comes first.
+  agent:
+    max-steps: 10 # model calls
+    token-budget: 60000 # prompt + completion tokens, over all model calls
+    timeout: 10m # local models are slow; a qwen3:8b call can take a minute
+    max-identical-calls: 2
   gateway:
     base-url: http://${AI_GATEWAY_HOST:127.0.0.1}:${AI_GATEWAY_PORT:8100}
     # Longer than the gateway's own model timeout (OLLAMA_TIMEOUT_SECONDS, 300 s), so the gateway

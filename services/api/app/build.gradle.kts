@@ -42,3 +42,26 @@ tasks.register<JavaExec>("importMarketData") {
         listOf("--spring.main.web-application-type=none", "--harness.market-data.import=${dir.get()}")
     })
 }
+
+// End-to-end tests (tagged "e2e"): this service against the real Python gateway image, which
+// plays a script instead of calling a model. Slower (a Docker image build), so not in `check`:
+// ./gradlew :app:endToEndTest
+tasks.test { useJUnitPlatform { excludeTags("e2e") } }
+
+val gatewayImage = "ai-gateway:e2e"
+val buildGatewayImage = tasks.register<Exec>("buildGatewayImage") {
+    description = "Builds the Python gateway's image (services/ai) for the end-to-end tests."
+    // docker build, not Testcontainers' builder: the Dockerfile needs BuildKit (RUN --mount).
+    commandLine("docker", "build", "--quiet", "--tag", gatewayImage, rootDir.resolve("../ai").normalize().path)
+}
+
+tasks.register<Test>("endToEndTest") {
+    group = "verification"
+    description = "Runs the e2e tests: Java to the Python gateway (scripted) to Postgres."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("e2e") }
+    dependsOn(buildGatewayImage)
+    systemProperty("harness.e2e.gateway-image", gatewayImage)
+    outputs.upToDateWhen { false } // the image may have changed even when this module hasn't
+}

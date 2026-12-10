@@ -58,6 +58,9 @@ public class MarketQueries {
 
     public record Coverage(LocalDate first, LocalDate last) {}
 
+    /** What the whole data set covers, and when the snapshot was taken. */
+    public record DataCoverage(LocalDate first, LocalDate last, OffsetDateTime fetchedAt) {}
+
     public record Article(
             String id, String title, String publisher, OffsetDateTime publishedAt, String link, List<String> related) {}
 
@@ -153,6 +156,20 @@ public class MarketQueries {
                 .param("symbol", symbol)
                 .query((rs, row) ->
                         new Coverage(rs.getObject("first", LocalDate.class), rs.getObject("last", LocalDate.class)))
+                .optional();
+    }
+
+    /** Empty until something is imported. */
+    public Optional<DataCoverage> dataCoverage() {
+        return jdbc.sql("""
+                        select min(p.date) as first, max(p.date) as last,
+                               (select max(fetched_at) from securities) as fetched_at
+                        from daily_prices p having count(*) > 0
+                        """)
+                .query((rs, row) -> new DataCoverage(
+                        rs.getObject("first", LocalDate.class),
+                        rs.getObject("last", LocalDate.class),
+                        rs.getObject("fetched_at", OffsetDateTime.class)))
                 .optional();
     }
 

@@ -50,6 +50,7 @@ cd services/api
 ./gradlew :app:bootRun   # start the service on http://127.0.0.1:8090
 ./gradlew :app:importMarketData              # load fixtures/data into Postgres (pnpm data:import)
 ./gradlew :app:importMarketData -Pdir=<folder>
+./gradlew :app:endToEndTest                  # Java → Python gateway image (scripted) → Postgres
 ```
 
 The service and the import need Postgres (`pnpm infra:up` from the root). The tests need
@@ -116,6 +117,38 @@ the way from the file, so a return computed in SQL keeps every digit.
 | `dividends`, `splits`  | ticker and date                                  |
 | `financial_statements` | ticker, annual or quarterly, period end          |
 | `news`                 | ticker and article                               |
+
+## Runs
+
+`POST /runs` asks the research agent a question. The response comes when the run ends, with
+the answer and every step: what the model said, which tools it called with which arguments,
+and what came back. Durable runs (stored, resumable, streamed) come in block 4.1.
+
+```bash
+curl -s localhost:8090/runs -H 'Content-Type: application/json' \
+  -d '{"question": "What was AAPL'"'"'s total return in 2023?"}'
+```
+
+```json
+{"id": "…", "outcome": "answered", "answer": "…",
+ "steps": [{"number": 1, "model": "qwen3:8b", "content": "", "finishReason": "TOOL_CALLS",
+            "toolCalls": [{"tool": "get_prices", "arguments": {…}, "status": "SUCCEEDED",
+                           "observation": "{…}", "elapsedMs": 9}], "usage": {…}}, …],
+ "usage": {"promptTokens": 3120, "completionTokens": 210}}
+```
+
+A run that hits a limit (`harness.agent.*`: steps, token budget, time, repeated calls) is
+still a 200, with `"outcome": "stopped"` and a `stopReason`; the request itself worked. A
+blank or over-long question is a 400 problem response.
+
+**Tests.** [`RunControllerTest`](app/src/test/java/lab/aiharness/app/runs/RunControllerTest.java)
+replaces the gateway with a scripted model in the same JVM.
+[`EndToEndTest`](app/src/test/java/lab/aiharness/app/runs/EndToEndTest.java) replaces nothing
+on the Java side: it runs the Python gateway's real image in scripted mode
+([`AI_PROVIDER=fake`](../ai/README.md)) and checks that a valid call reaches Postgres, a
+repaired argument (`"limit": "1"` → `1`) is executed, and a call missing an argument is
+rejected by Python and fed back to the model. It has its own Gradle task and CI job because
+it builds a Docker image.
 
 ## Market tools
 

@@ -21,6 +21,10 @@ public record RunRequest(
 
     public RunRequest {
         requireNonNull(prompt, "prompt");
+        if (!prompt.placeholders().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Prompt " + prompt.id() + " still has placeholders " + prompt.placeholders() + ": fill them first");
+        }
         if (question.isBlank()) {
             throw new IllegalArgumentException("A run needs a question");
         }
@@ -28,8 +32,8 @@ public record RunRequest(
         requireNonNull(options, "options");
     }
 
-    /** The research prompt, the gateway's default model and default options. */
-    public static RunRequest of(String question, Toolbox toolbox) {
-        return new RunRequest(SystemPrompt.researchAgent(), question, toolbox, null, ModelOptions.DEFAULTS);
+    /** The gateway's default model and default options. */
+    public static RunRequest of(SystemPrompt prompt, String question, Toolbox toolbox) {
+        return new RunRequest(prompt, question, toolbox, null, ModelOptions.DEFAULTS);
     }
 }

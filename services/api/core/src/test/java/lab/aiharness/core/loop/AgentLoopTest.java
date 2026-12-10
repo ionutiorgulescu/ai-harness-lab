@@ -5,6 +5,7 @@ import static lab.aiharness.core.loop.ScriptedGateway.call;
 import static lab.aiharness.core.loop.ScriptedGateway.calls;
 import static lab.aiharness.core.loop.ScriptedGateway.invalidCall;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.Test;
 
 class AgentLoopTest {
 
+    private static final SystemPrompt PROMPT = new SystemPrompt("test-agent", 1, "You answer questions about stocks.");
+
     private static final JsonObject KO =
             JsonObject.builder().put("symbol", "KO").build();
 
@@ -50,11 +53,19 @@ class AgentLoopTest {
     });
 
     private RunResult run(LoopLimits limits, Tool... tools) {
-        return new AgentLoop(gateway, limits, clock).run(RunRequest.of("What is KO trading at?", Toolbox.of(tools)));
+        return new AgentLoop(gateway, limits, clock)
+                .run(RunRequest.of(PROMPT, "What is KO trading at?", Toolbox.of(tools)));
     }
 
     private RunResult run(Tool... tools) {
         return run(LoopLimits.DEFAULTS, tools);
+    }
+
+    @Test
+    void a_prompt_with_placeholders_left_is_refused() {
+        // A model would read "{{today}}" literally; the run never starts.
+        assertThatThrownBy(() -> RunRequest.of(SystemPrompt.researchAgent(), "Price of KO?", Toolbox.of()))
+                .hasMessage("Prompt research-agent@v2 still has placeholders [today, market_data]: fill them first");
     }
 
     @Nested
@@ -71,9 +82,7 @@ class AgentLoopTest {
             assertThat(result.usage()).isEqualTo(ScriptedGateway.USAGE);
             // The model saw the versioned prompt, the question, and the tools it may call.
             assertThat(gateway.requests.getFirst().messages())
-                    .containsExactly(
-                            new SystemMessage(SystemPrompt.researchAgent().text()),
-                            new UserMessage("What is KO trading at?"));
+                    .containsExactly(new SystemMessage(PROMPT.text()), new UserMessage("What is KO trading at?"));
             assertThat(gateway.requests.getFirst().tools()).containsExactly(quotes.spec());
         }
 

@@ -14,6 +14,7 @@ import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.app.marketdata.MarketQueries.Bar;
 import lab.aiharness.core.json.Json;
 import lab.aiharness.core.json.JsonArray;
+import lab.aiharness.core.json.JsonNumber;
 import lab.aiharness.core.json.JsonObject;
 
 /**
@@ -116,7 +117,7 @@ final class GetPricesTool extends MarketTool {
     /** (end / start - 1) as a percentage with two decimals, from the stored values. */
     private static Json percentChange(BigDecimal start, BigDecimal end) {
         BigDecimal ratio = end.divide(start, MathContext.DECIMAL64);
-        return ToolJson.number(ratio.subtract(BigDecimal.ONE).movePointRight(2).setScale(2, RoundingMode.HALF_EVEN));
+        return new JsonNumber(ratio.subtract(BigDecimal.ONE).movePointRight(2).setScale(2, RoundingMode.HALF_EVEN));
     }
 
     /** Weekly and monthly bars are the last trading day of each week or month. */

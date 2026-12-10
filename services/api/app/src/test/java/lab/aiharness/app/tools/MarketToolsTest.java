@@ -93,8 +93,8 @@ class MarketToolsTest {
             assertThat(summary.get("start").toString())
                     .isEqualTo("{\"date\":\"2022-12-30\",\"close\":100.00,\"adjClose\":98.00}");
             assertThat(summary.get("end").get("date").asString()).isEqualTo("2023-12-29");
-            assertThat(summary.get("priceChangePct").decimalValue()).isEqualByComparingTo("25.00"); // 125 / 100
-            assertThat(summary.get("totalReturnPct").decimalValue()).isEqualByComparingTo("27.50"); // 124.95 / 98
+            assertThat(summary.get("priceChangePct").toString()).isEqualTo("25.00"); // 125 / 100
+            assertThat(summary.get("totalReturnPct").toString()).isEqualTo("27.50"); // 124.95 / 98
             assertThat(summary.get("high").toString()).isEqualTo("{\"date\":\"2023-06-30\",\"price\":150.00}");
             assertThat(summary.get("low").toString()).isEqualTo("{\"date\":\"2023-03-15\",\"price\":80.00}");
             assertThat(summary.get("tradingDays").asInt()).isEqualTo(260);
