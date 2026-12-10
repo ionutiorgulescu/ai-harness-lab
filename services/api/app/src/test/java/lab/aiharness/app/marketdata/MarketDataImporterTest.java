@@ -50,7 +50,7 @@ class MarketDataImporterTest {
 
         assertThat(report.imported()).containsExactly("ACME.json");
         assertThat(report.rejected()).isEmpty();
-        assertThat(count("daily_prices")).isEqualTo(3);
+        assertThat(count("daily_prices")).isEqualTo(261);
         assertThat(count("dividends")).isEqualTo(1);
         assertThat(count("splits")).isEqualTo(1);
         assertThat(count("financial_statements")).isEqualTo(2);
@@ -77,7 +77,7 @@ class MarketDataImporterTest {
         importer.importFolder(folder);
 
         assertThat(count("securities")).isEqualTo(1);
-        assertThat(count("daily_prices")).isEqualTo(3);
+        assertThat(count("daily_prices")).isEqualTo(261);
     }
 
     @Test

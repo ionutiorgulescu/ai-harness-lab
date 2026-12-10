@@ -1,4 +1,4 @@
-package lab.aiharness.app.gateway;
+package lab.aiharness.app.json;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -18,13 +18,13 @@ import org.jspecify.annotations.Nullable;
 /**
  * Converts between core's JSON values and the plain Java values Jackson reads free-form JSON into
  * (Map, List, String, Number, Boolean, null): the generated client types tool arguments and
- * schemas as {@code Object}.
+ * schemas as {@code Object}. Tools use it too, to turn JSON text (schemas, jsonb) into core values.
  */
-final class JsonValues {
+public final class JsonValues {
 
     private JsonValues() {}
 
-    static Json toCore(@Nullable Object value) {
+    public static Json toCore(@Nullable Object value) {
         return switch (value) {
             case null -> JsonNull.INSTANCE;
             case Map<?, ?> map -> toCoreObject(map);
@@ -43,7 +43,7 @@ final class JsonValues {
         };
     }
 
-    static JsonObject toCoreObject(@Nullable Object value) {
+    public static JsonObject toCoreObject(@Nullable Object value) {
         if (!(value instanceof Map<?, ?> map)) {
             throw new IllegalArgumentException("Expected a JSON object");
         }
@@ -52,7 +52,7 @@ final class JsonValues {
         return new JsonObject(members);
     }
 
-    static @Nullable Object toWire(Json value) {
+    public static @Nullable Object toWire(Json value) {
         return switch (value) {
             case JsonObject object -> toWireObject(object);
             case JsonArray array -> {
@@ -67,7 +67,7 @@ final class JsonValues {
         };
     }
 
-    static Map<String, @Nullable Object> toWireObject(JsonObject object) {
+    public static Map<String, @Nullable Object> toWireObject(JsonObject object) {
         Map<String, @Nullable Object> members = new LinkedHashMap<>();
         object.members().forEach((key, member) -> members.put(key, toWire(member)));
         return members;

@@ -66,6 +66,18 @@ class JsonTest {
         assertThat(all.write()).isEqualTo("[\"text\",42,-1.5,true,false,null,[],{}]");
     }
 
+    @Test
+    void numbers_are_written_as_plain_digits() {
+        // BigDecimal can hold 5000000 as 5E+6 (after stripTrailingZeros); JSON readers and models
+        // should still see 5000000.
+        JsonArray numbers = JsonArray.of(
+                new JsonNumber(new BigDecimal("5000000").stripTrailingZeros()),
+                new JsonNumber(new BigDecimal("1E-7")),
+                new JsonNumber(new BigDecimal("100.00")));
+
+        assertThat(numbers.write()).isEqualTo("[5000000,0.0000001,100.00]");
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(
             delimiter = '|',

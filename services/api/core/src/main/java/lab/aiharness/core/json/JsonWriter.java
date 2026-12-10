@@ -14,7 +14,8 @@ final class JsonWriter {
             case JsonObject object -> writeObject(object, out, sortKeys);
             case JsonArray array -> writeArray(array, out, sortKeys);
             case JsonString string -> writeString(string.value(), out);
-            case JsonNumber number -> out.append(number.value().toString());
+            // Plain digits: BigDecimal's toString() writes 5000000 with its zeros stripped as 5E+6.
+            case JsonNumber number -> out.append(number.value().toPlainString());
             case JsonBoolean bool -> out.append(bool.value());
             case JsonNull ignored -> out.append("null");
         }
