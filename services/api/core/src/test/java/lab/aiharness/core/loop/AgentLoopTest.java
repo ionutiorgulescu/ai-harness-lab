@@ -35,6 +35,7 @@ import lab.aiharness.core.tool.Toolbox;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+/** Every scenario runs in one go here, and again saved and restored between pieces in {@link ResumedAgentLoopTest}. */
 class AgentLoopTest {
 
     private static final SystemPrompt PROMPT = new SystemPrompt("test-agent", 1, "You answer questions about stocks.");
@@ -42,8 +43,8 @@ class AgentLoopTest {
     private static final JsonObject KO =
             JsonObject.builder().put("symbol", "KO").build();
 
-    private final ScriptedGateway gateway = new ScriptedGateway();
-    private final FakeClock clock = new FakeClock();
+    final ScriptedGateway gateway = new ScriptedGateway();
+    final FakeClock clock = new FakeClock();
     private final List<JsonObject> quoteCalls = new ArrayList<>();
 
     /** get_quote: answers 61.2 for any symbol, and records what it was called with. */
@@ -52,9 +53,12 @@ class AgentLoopTest {
         return ToolResult.success(JsonObject.builder().put("price", Json.of(61)).build());
     });
 
-    private RunResult run(LoopLimits limits, Tool... tools) {
-        return new AgentLoop(gateway, limits, clock)
-                .run(RunRequest.of(PROMPT, "What is KO trading at?", Toolbox.of(tools)));
+    RunResult run(LoopLimits limits, Tool... tools) {
+        return new AgentLoop(gateway, limits, clock).run(request(tools));
+    }
+
+    static RunRequest request(Tool... tools) {
+        return RunRequest.of(PROMPT, "What is KO trading at?", Toolbox.of(tools));
     }
 
     private RunResult run(Tool... tools) {
@@ -312,7 +316,7 @@ class AgentLoopTest {
         }
     }
 
-    private static Tool tool(String name, Function<JsonObject, ToolResult> body) {
+    static Tool tool(String name, Function<JsonObject, ToolResult> body) {
         ToolSpec spec = new ToolSpec(
                 name,
                 "Gets the latest price of a stock.",

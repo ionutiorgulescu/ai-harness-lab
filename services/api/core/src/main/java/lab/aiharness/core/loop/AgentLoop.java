@@ -31,6 +31,7 @@ import lab.aiharness.core.loop.RunResult.Stopped;
 import lab.aiharness.core.loop.ToolExecution.Status;
 import lab.aiharness.core.tool.Tool;
 import lab.aiharness.core.tool.ToolResult;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The ReAct loop: the model reasons and calls tools, the loop runs them and feeds the results
@@ -40,6 +41,11 @@ import lab.aiharness.core.tool.ToolResult;
  * observations, so it can correct itself. Problems it can't (model failures, limits) end the run
  * with a {@link Stopped} outcome. Nothing here throws for a run that goes wrong: the result says
  * what happened.
+ *
+ * <p>A run moves in small pieces, each one model call or one tool call: {@link #start} builds
+ * its first {@link RunState}, and {@link #advance} does the next piece and returns the new state.
+ * Saved between pieces, a run can stop anywhere and carry on later, even in another process,
+ * without asking the model again or running a tool twice. {@link #run} does it all in one go.
  *
  * <p>Plain Java with its dependencies passed in, like a NestJS service with constructor
  * injection: tests pass a scripted gateway and a fake clock.
@@ -59,73 +65,153 @@ public final class AgentLoop {
         this.clock = requireNonNull(clock, "clock");
     }
 
+    /** Runs to the end in one go: {@link #start}, then {@link #advance} until finished. */
     public RunResult run(RunRequest request) {
-        return new Run(request).execute();
+        RunState state = start(request);
+        while (!state.finished()) {
+            state = advance(request, state);
+        }
+        return state.result();
     }
 
-    /** The state of one run. A new object per run, so the loop itself holds no state. */
-    private final class Run {
-        private final RunRequest request;
-        private final Instant deadline;
-        private final List<Message> messages = new ArrayList<>();
-        private final List<Step> steps = new ArrayList<>();
-        private final Map<String, Integer> callCounts = new HashMap<>();
-        private Usage usage = Usage.NONE;
+    /** A new run: the prompt and the question, nothing done yet. */
+    public RunState start(RunRequest request) {
+        return new RunState(
+                List.of(new SystemMessage(request.prompt().text()), new UserMessage(request.question())),
+                List.of(),
+                null,
+                Map.of(),
+                Usage.NONE,
+                Duration.ZERO,
+                null);
+    }
 
-        Run(RunRequest request) {
+    /**
+     * Does the next piece of the run: the next tool call of the step in progress, or else the
+     * next model call. Ends the run if a limit is reached or the model answers.
+     *
+     * @param request the same request the run was started with
+     * @throws IllegalStateException if the run has already finished
+     */
+    public RunState advance(RunRequest request, RunState state) {
+        if (state.finished()) {
+            throw new IllegalStateException("The run has already finished");
+        }
+        return new Piece(request, state).run();
+    }
+
+    /** One piece of work on a run: a mutable copy of its state for the length of the piece. */
+    private final class Piece {
+        private final RunRequest request;
+        private final Instant started;
+        private final Duration activeBefore;
+        private final List<Message> messages;
+        private final List<Step> steps;
+        private final Map<String, Integer> callCounts;
+        private @Nullable Step current;
+        private Usage usage;
+        private @Nullable Outcome outcome;
+
+        Piece(RunRequest request, RunState state) {
             this.request = request;
-            this.deadline = clock.instant().plus(limits.timeout());
-            messages.add(new SystemMessage(request.prompt().text()));
-            messages.add(new UserMessage(request.question()));
+            this.started = clock.instant();
+            this.activeBefore = state.activeTime();
+            this.messages = new ArrayList<>(state.messages());
+            this.steps = new ArrayList<>(state.steps());
+            this.callCounts = new HashMap<>(state.callCounts());
+            this.current = state.current();
+            this.usage = state.usage();
         }
 
-        RunResult execute() {
-            for (int number = 1; number <= limits.maxSteps(); number++) {
-                if (pastDeadline()) {
-                    return timeout();
-                }
-                ModelReply reply;
-                try {
-                    reply = gateway.chat(new ModelRequest(
-                            request.model(), messages, request.toolbox().specs(), request.options()));
-                } catch (ModelGatewayException e) {
-                    return end(new Stopped(
-                            StopReason.MODEL_FAILED, "Model call failed (" + e.kind() + "): " + e.getMessage()));
-                }
-                usage = usage.plus(reply.usage());
-
-                if (reply.toolCalls().isEmpty() && reply.invalidToolCalls().isEmpty()) {
-                    steps.add(new Step(number, reply, List.of()));
-                    return end(finalOutcome(reply));
-                }
-                if (usage.totalTokens() > limits.tokenBudget()) {
-                    steps.add(new Step(number, reply, List.of()));
-                    return end(new Stopped(
-                            StopReason.TOKEN_BUDGET,
-                            "Used " + usage.totalTokens() + " tokens; the budget is " + limits.tokenBudget()));
-                }
-
-                messages.add(reply.asMessage());
-                List<ToolExecution> executions = new ArrayList<>();
-                for (InvalidToolCall call : reply.invalidToolCalls()) {
-                    record(executions, invalid(call));
-                }
-                for (ToolCall call : reply.toolCalls()) {
-                    if (pastDeadline()) {
-                        steps.add(new Step(number, reply, executions));
-                        return timeout();
-                    }
-                    Optional<Stopped> repeated = countCall(call);
-                    if (repeated.isPresent()) {
-                        steps.add(new Step(number, reply, executions));
-                        return end(repeated.get());
-                    }
-                    record(executions, execute(call));
-                }
-                steps.add(new Step(number, reply, executions));
+        RunState run() {
+            Step inProgress = current;
+            if (inProgress == null) {
+                modelCall();
+            } else {
+                toolCall(inProgress);
             }
-            return end(
-                    new Stopped(StopReason.MAX_STEPS, "No final answer after " + limits.maxSteps() + " model calls"));
+            return new RunState(
+                    messages, steps, current, callCounts, usage, activeBefore.plus(since(started)), outcome);
+        }
+
+        /** The next model call; its invalid tool calls are answered at once (nothing runs). */
+        private void modelCall() {
+            if (steps.size() >= limits.maxSteps()) {
+                outcome = new Stopped(
+                        StopReason.MAX_STEPS, "No final answer after " + limits.maxSteps() + " model calls");
+                return;
+            }
+            if (pastDeadline()) {
+                outcome = timeout();
+                return;
+            }
+            int number = steps.size() + 1;
+            ModelReply reply;
+            try {
+                reply = gateway.chat(new ModelRequest(
+                        request.model(), messages, request.toolbox().specs(), request.options()));
+            } catch (ModelGatewayException e) {
+                outcome =
+                        new Stopped(StopReason.MODEL_FAILED, "Model call failed (" + e.kind() + "): " + e.getMessage());
+                return;
+            }
+            usage = usage.plus(reply.usage());
+
+            if (reply.toolCalls().isEmpty() && reply.invalidToolCalls().isEmpty()) {
+                steps.add(new Step(number, reply, List.of()));
+                outcome = finalOutcome(reply);
+                return;
+            }
+            if (usage.totalTokens() > limits.tokenBudget()) {
+                steps.add(new Step(number, reply, List.of()));
+                outcome = new Stopped(
+                        StopReason.TOKEN_BUDGET,
+                        "Used " + usage.totalTokens() + " tokens; the budget is " + limits.tokenBudget());
+                return;
+            }
+
+            messages.add(reply.asMessage());
+            List<ToolExecution> executions = new ArrayList<>();
+            for (InvalidToolCall call : reply.invalidToolCalls()) {
+                record(executions, invalid(call));
+            }
+            Step step = new Step(number, reply, executions);
+            if (reply.toolCalls().isEmpty()) {
+                steps.add(step); // only invalid calls: nothing left to run
+            } else {
+                current = step;
+            }
+        }
+
+        /** The next tool call of the step in progress. */
+        private void toolCall(Step step) {
+            List<ToolCall> calls = step.reply().toolCalls();
+            int next = step.toolExecutions().size()
+                    - step.reply().invalidToolCalls().size();
+            ToolCall call = calls.get(next);
+            List<ToolExecution> executions = new ArrayList<>(step.toolExecutions());
+            if (pastDeadline()) {
+                finish(step, executions);
+                outcome = timeout();
+                return;
+            }
+            Optional<Stopped> repeated = countCall(call);
+            if (repeated.isPresent()) {
+                finish(step, executions);
+                outcome = repeated.get();
+                return;
+            }
+            record(executions, execute(call));
+            if (next + 1 == calls.size()) {
+                finish(step, executions);
+            } else {
+                current = new Step(step.number(), step.reply(), executions);
+            }
+        }
+
+        private void finish(Step step, List<ToolExecution> executions) {
+            steps.add(new Step(step.number(), step.reply(), executions));
+            current = null;
         }
 
         private Outcome finalOutcome(ModelReply reply) {
@@ -190,20 +276,17 @@ public final class AgentLoop {
             messages.add(new ToolMessage(execution.callId(), execution.observation()));
         }
 
+        /** Active time so far, this piece included, has reached the limit. */
         private boolean pastDeadline() {
-            return !clock.instant().isBefore(deadline);
+            return activeBefore.plus(since(started)).compareTo(limits.timeout()) >= 0;
         }
 
         private Duration since(Instant started) {
             return Duration.between(started, clock.instant());
         }
 
-        private RunResult timeout() {
-            return end(new Stopped(StopReason.TIMEOUT, "The run took longer than " + limits.timeout()));
-        }
-
-        private RunResult end(Outcome outcome) {
-            return new RunResult(outcome, steps, usage);
+        private Stopped timeout() {
+            return new Stopped(StopReason.TIMEOUT, "The run took longer than " + limits.timeout());
         }
     }
 }
