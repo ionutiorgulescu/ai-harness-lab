@@ -10,6 +10,19 @@ model gateway ([`services/ai`](../ai)) for every model step. See
 | `core` | Agent loop, tool contract, policy: plain Java, no framework    |
 | `app`  | Spring Boot: HTTP API, persistence, adapters (depends on core) |
 
+### Inside `core`
+
+| Package        | Contents                                                                                                  |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| `json`         | Immutable JSON values (`Json` and its six kinds) and a writer; parsing JSON text happens in `app`         |
+| `conversation` | `Message` (system, user, assistant, tool) and `ToolCall`, mirroring the gateway contract                  |
+| `gateway`      | The `ModelGateway` port: request, reply, invalid tool calls, and failure kinds that say what is retryable |
+| `tool`         | The `Tool` contract: `ToolSpec` (name, description, JSON Schema), `ToolResult`, and a `Toolbox`           |
+
+Every type is a record or a sealed interface and checks its own rules when it is built, so an
+invalid value can't exist (a tool name the gateway would reject fails at start-up, not on the
+first model call).
+
 ## Prerequisites
 
 JDK 25, installed locally:
