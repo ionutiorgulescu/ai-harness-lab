@@ -52,6 +52,11 @@ updates:
       default-days: 14
     commit-message:
       prefix: build
+    # Python 3.14 is pinned in .python-version and pyproject.toml too: a new minor version
+    # (3.15) is moved to by hand, everywhere at once. Patch releases still come through.
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-minor]
 
   # Sandbox: the libraries the agent's code can import (services/sandbox/uv.lock).
   - package-ecosystem: uv
@@ -76,6 +81,11 @@ updates:
       default-days: 14
     commit-message:
       prefix: build
+    # Python 3.14 is pinned in .python-version and pyproject.toml too: a new minor version
+    # (3.15) is moved to by hand, everywhere at once. Patch releases still come through.
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-minor]
 
   # Base images in services/api/Dockerfile (Temurin JDK and JRE, pinned by digest).
   - package-ecosystem: docker
@@ -87,6 +97,12 @@ updates:
       default-days: 14
     commit-message:
       prefix: build
+    # The JDK is a decision, not a weekly bump: the build requires Java 25 (the LTS, pinned in
+    # gradle-daemon-jvm.properties and the version catalog), so a new major version fails it.
+    # Moving to the next LTS is done by hand, everywhere at once.
+    ignore:
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
