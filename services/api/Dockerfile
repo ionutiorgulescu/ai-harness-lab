@@ -10,7 +10,7 @@
 # Eclipse Temurin 25.0.5.1, the JDK the build expects (gradle/gradle-daemon-jvm.properties).
 
 # --- build: compile with every check and package the executable jar ---------------------
-FROM eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f AS build
+FROM eclipse-temurin:26.0.2.1_1-jdk-noble@sha256:9c0e8eddecccc0d5679b317b0c90fa7103ad25cae33df1c00280675eb681c7f8 AS build
 # The repository's layout, so gateway-client finds the contract at ../../contracts as it does locally.
 WORKDIR /repo/services/api
 
@@ -36,7 +36,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     && java -Djarmode=tools -jar app/build/libs/app.jar extract --layers --destination /layers
 
 # --- runtime: the JRE and the application layers, nothing else --------------------------
-FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd AS runtime
+FROM eclipse-temurin:26.0.2.1_1-jre-noble@sha256:adfd44c114916dc79fa9a24087fbac34252096edb9892d1c2d9d82db3f8947b3 AS runtime
 
 RUN groupadd --system --gid 10001 api \
     && useradd --system --uid 10001 --gid api --no-create-home --shell /usr/sbin/nologin api
