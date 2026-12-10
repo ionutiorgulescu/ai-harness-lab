@@ -36,7 +36,7 @@ public record SystemPrompt(String name, int version, String text) {
 
     /** The prompt agents use for equity research questions. */
     public static SystemPrompt researchAgent() {
-        return load("research-agent", 2);
+        return load("research-agent", 3);
     }
 
     /**

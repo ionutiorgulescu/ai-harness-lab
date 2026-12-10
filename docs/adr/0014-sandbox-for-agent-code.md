@@ -60,7 +60,9 @@ Options considered:
 ## Consequences
 
 - The agent can compute what no fixed tool offers, and every computation is reproducible:
-  same code, same data, same image, same result.
+  same code, same data, same image, same result. Reproducible is not correct: a small model
+  often writes the wrong formula, so the figures asked for most (drawdown, volatility) are a
+  tested tool, `get_risk_stats`, and `run_python` covers the rest.
 - Each call costs about a second (container start plus importing pandas). Fine for an agent
   step that already waits seconds on the model.
 - The service needs the Docker socket. Whoever holds it controls Docker on the host, so it is

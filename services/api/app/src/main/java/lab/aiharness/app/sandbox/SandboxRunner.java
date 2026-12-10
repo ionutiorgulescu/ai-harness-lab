@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * (killed if it runs out of time), and always removed, so nothing carries over from one call to
  * the next.
  */
-public class SandboxRunner {
+public class SandboxRunner implements PythonSandbox {
 
     /** Every sandbox container carries this label, so leftovers can be found. */
     public static final String LABEL = "lab.aiharness.sandbox";
@@ -56,6 +56,7 @@ public class SandboxRunner {
      * @throws IllegalArgumentException if the code is blank, too long or contains a NUL character
      * @throws SandboxException if the sandbox itself fails (Docker unreachable, image missing)
      */
+    @Override
     public Execution run(String code) {
         check(code);
         long started = System.nanoTime();

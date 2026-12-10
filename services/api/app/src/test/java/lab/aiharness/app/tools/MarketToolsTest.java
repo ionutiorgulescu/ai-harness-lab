@@ -70,7 +70,7 @@ class MarketToolsTest {
     }
 
     @Test
-    void the_toolbox_offers_the_seven_market_tools() {
+    void the_toolbox_offers_the_market_tools_then_run_python() {
         assertThat(tools.specs().stream().map(spec -> spec.name()))
                 .containsExactly(
                         "list_tickers",
@@ -78,8 +78,10 @@ class MarketToolsTest {
                         "get_quote",
                         "get_key_stats",
                         "get_prices",
+                        "get_risk_stats",
                         "get_financials",
-                        "get_news");
+                        "get_news",
+                        "run_python");
     }
 
     @Nested
@@ -141,6 +143,55 @@ class MarketToolsTest {
                     .isEqualTo("'from' must be a date like 2023-01-31, not '2023-02-30'.");
             assertThat(failure("get_prices", "{\"symbol\":\"ACME\",\"from\":\"2023-01-01\"}"))
                     .isEqualTo("'to' is required.");
+        }
+    }
+
+    /** Expected values computed separately, in Python, from the ACME snapshot. */
+    @Nested
+    class GetRiskStats {
+
+        @Test
+        void a_year_has_its_drawdown_volatility_and_extreme_days() {
+            JsonNode out =
+                    success("get_risk_stats", "{\"symbol\":\"ACME\",\"from\":\"2023-01-01\",\"to\":\"2023-12-31\"}");
+
+            assertThat(out.get("start").asString()).isEqualTo("2022-12-30"); // the close before, like get_prices
+            assertThat(out.get("maxDrawdown").toString())
+                    .isEqualTo("{\"pct\":-1.93,\"peak\":{\"date\":\"2023-01-02\",\"adjClose\":100.05},"
+                            + "\"trough\":{\"date\":\"2023-01-03\",\"adjClose\":98.12},"
+                            + "\"recoveredOn\":\"2023-01-04\"}");
+            assertThat(out.get("volatilityPct").toString()).isEqualTo("10.96");
+            assertThat(out.get("bestDay").toString()).isEqualTo("{\"date\":\"2023-12-29\",\"returnPct\":10.62}");
+            assertThat(out.get("worstDay").toString()).isEqualTo("{\"date\":\"2023-01-03\",\"returnPct\":-1.93}");
+            assertThat(out.get("tradingDays").asInt()).isEqualTo(260);
+        }
+
+        @Test
+        void a_shorter_period_has_its_own_volatility() {
+            JsonNode out =
+                    success("get_risk_stats", "{\"symbol\":\"ACME\",\"from\":\"2023-01-01\",\"to\":\"2023-03-31\"}");
+
+            assertThat(out.get("volatilityPct").toString()).isEqualTo("6.89");
+            assertThat(out.get("bestDay").toString()).isEqualTo("{\"date\":\"2023-01-02\",\"returnPct\":2.09}");
+        }
+
+        @Test
+        void a_period_that_only_rises_has_no_drawdown() {
+            JsonNode out =
+                    success("get_risk_stats", "{\"symbol\":\"ACME\",\"from\":\"2023-01-01\",\"to\":\"2023-01-02\"}");
+
+            assertThat(out.get("maxDrawdown").get("pct").toString()).isEqualTo("0.00");
+            assertThat(out.get("maxDrawdown").has("peak")).isFalse();
+            assertThat(out.get("volatilityPct").isNull()).isTrue(); // one day's return: no spread
+        }
+
+        @Test
+        void mistakes_come_back_as_failures_the_model_can_fix() {
+            assertThat(failure("get_risk_stats", "{\"symbol\":\"ACME\",\"from\":\"2010-01-01\",\"to\":\"2010-12-31\"}"))
+                    .isEqualTo("No prices for ACME between 2010-01-01 and 2010-12-31."
+                            + " The data covers 2022-12-30 to 2023-12-29.");
+            assertThat(failure("get_risk_stats", "{\"symbol\":\"ACME\",\"from\":\"2023-12-31\",\"to\":\"2023-01-01\"}"))
+                    .isEqualTo("'from' (2023-12-31) is after 'to' (2023-01-01).");
         }
     }
 

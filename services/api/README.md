@@ -151,10 +151,11 @@ repaired argument (`"limit": "1"` → `1`) is executed, and a call missing an ar
 rejected by Python and fed back to the model. It has its own Gradle task and CI job because
 it builds a Docker image.
 
-## Market tools
+## Tools
 
 The research agent's tools ([`app/.../tools`](app/src/main/java/lab/aiharness/app/tools)) implement
-core's `Tool` contract over the market-data tables. All are read-only.
+core's `Tool` contract: eight read-only ones over the market-data tables, and `run_python`
+over the sandbox.
 
 | Tool             | Arguments                           | Returns                                             |
 | ---------------- | ----------------------------------- | --------------------------------------------------- |
@@ -163,14 +164,24 @@ core's `Tool` contract over the market-data tables. All are read-only.
 | `get_quote`      | `symbol`                            | Last price, previous close, time of the quote       |
 | `get_key_stats`  | `symbol`                            | Valuation and profitability figures                 |
 | `get_prices`     | `symbol`, `from`, `to`              | A summary (returns, high, low) and bars             |
+| `get_risk_stats` | `symbol`, `from`, `to`              | Max drawdown, volatility, best and worst day        |
 | `get_financials` | `symbol`, `period`                  | Statements, newest first; missing lines left out    |
 | `get_news`       | `symbol`, `limit` (1–10, default 5) | Headlines, labelled as untrusted third-party text   |
+| `run_python`     | `code`                              | What the code printed, run in the sandbox           |
 
 - **Computed, not left to the model.** `get_prices` returns the price change and the total
   return (dividends included, from `adj_close`) instead of asking the model to do arithmetic
   over hundreds of numbers. A period is measured from the last close before `from`, so
   2023-01-01 to 2023-12-31 is the whole of 2023. Bars are daily up to 3 months, weekly up to
   2 years, monthly beyond, so a result stays a few KB.
+- **Common figures are tools, not code.** `get_risk_stats` computes the maximum drawdown
+  (with the peak, the trough and the recovery date), annualized volatility and the best and
+  worst day, on the same path as `get_prices`. Asked for NVDA's 2022 drawdown, qwen3:8b
+  writing its own pandas got it right 1 time in 3; with the tool, 3 in 3. `run_python` is for
+  what no tool computes (correlations, comparisons, moving averages).
+- **`run_python` answers in a way the model can act on.** What the code printed comes back as
+  a result; a traceback (its last lines), a time or memory limit, code that printed nothing,
+  or a sandbox that is down comes back as a failure that says what to change.
 - **Mistakes are answers.** An unknown ticker, an impossible date or `from` after `to` comes
   back as a failure that says how to fix it (`Unknown ticker 'APPL'. Call list_tickers…`). The
   agent loop feeds it to the model like any result. Only a bug throws.

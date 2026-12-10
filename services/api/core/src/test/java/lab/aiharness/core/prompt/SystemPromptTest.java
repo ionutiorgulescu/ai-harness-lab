@@ -12,10 +12,11 @@ class SystemPromptTest {
     void loads_the_research_prompt_from_its_versioned_file() {
         SystemPrompt prompt = SystemPrompt.researchAgent();
 
-        assertThat(prompt.id()).isEqualTo("research-agent@v2");
+        assertThat(prompt.id()).isEqualTo("research-agent@v3");
         assertThat(prompt.text())
                 .startsWith("You are an equity research assistant")
                 .contains("Never")
+                .contains("run_python")
                 .doesNotEndWith("\n");
         assertThat(prompt.placeholders()).containsExactly("today", "market_data");
     }
@@ -23,6 +24,7 @@ class SystemPromptTest {
     @Test
     void used_versions_stay_loadable() {
         assertThat(SystemPrompt.load("research-agent", 1).placeholders()).isEmpty();
+        assertThat(SystemPrompt.load("research-agent", 2).placeholders()).containsExactly("today", "market_data");
     }
 
     @Test
@@ -30,7 +32,7 @@ class SystemPromptTest {
         SystemPrompt filled = SystemPrompt.researchAgent()
                 .fill(Map.of("today", "2026-12-10", "market_data", "The data covers 2016 to $2026."));
 
-        assertThat(filled.id()).isEqualTo("research-agent@v2");
+        assertThat(filled.id()).isEqualTo("research-agent@v3");
         assertThat(filled.placeholders()).isEmpty();
         assertThat(filled.text())
                 .contains("Today is 2026-12-10.")

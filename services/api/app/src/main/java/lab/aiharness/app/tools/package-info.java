@@ -1,7 +1,8 @@
 /**
- * The agent's read-only market tools: core's {@code Tool} contract over the market-data tables.
- * Each tool answers with compact JSON, and turns a model's mistake (unknown ticker, bad date)
- * into a failure the model can read and correct.
+ * The agent's tools, on core's {@code Tool} contract: the read-only market tools over the
+ * market-data tables, and {@code run_python} over the sandbox. Each tool answers with compact
+ * JSON, and turns a model's mistake (unknown ticker, bad date, a Python error) into a failure the
+ * model can read and correct.
  */
 @NullMarked
 package lab.aiharness.app.tools;
