@@ -274,6 +274,10 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 
 - React + Vite: ask a question, runs list, live timeline, approval card, report with chart, paper portfolio.
 - _Done when:_ the whole flow works from the browser.
+- _Progress:_ 4.3.1 done: the console (`apps/web`, ADR 0016). Ask a question, watch the run's
+  events live over SSE with a timeline of model calls, tool calls and saves, read the answer,
+  cancel. The Java API now has its own contract (`contracts/api.openapi.yaml`), checked on both
+  sides. Next: 4.3.2 the live system map, 4.3.3 the runs list.
 
 ### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 

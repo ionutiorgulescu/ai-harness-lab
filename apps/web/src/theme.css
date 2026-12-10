@@ -1,0 +1,62 @@
+/* The console's look: a dark HUD on a faint grid, glass panels, monospace figures. */
+:root {
+  --bg: #05070c;
+  --panel: rgba(14, 20, 32, 0.62);
+  --line: rgba(120, 170, 255, 0.14);
+  --line2: rgba(120, 170, 255, 0.28);
+  --text: #dfe8ff;
+  --dim: #8794b3;
+  --faint: #56627f;
+  --cyan: #4de2ff;
+  --violet: #9b8cff;
+  --mint: #3dffb0;
+  --amber: #ffb547;
+  --red: #ff5c77;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, Inter, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  color: var(--text);
+  font: 14px/1.5 var(--sans);
+  background:
+    radial-gradient(1200px 600px at 70% -10%, rgba(77, 226, 255, 0.1), transparent 60%),
+    radial-gradient(900px 500px at 0% 110%, rgba(155, 140, 255, 0.1), transparent 60%),
+    linear-gradient(rgba(120, 170, 255, 0.05) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(120, 170, 255, 0.05) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--bg);
+  background-attachment: fixed;
+}
+
+a {
+  color: var(--cyan);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

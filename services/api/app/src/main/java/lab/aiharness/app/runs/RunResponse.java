@@ -1,6 +1,7 @@
 package lab.aiharness.app.runs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,7 @@ import lab.aiharness.core.loop.ToolExecution;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The HTTP response for a run: its status ({@link RunStatus}), the outcome once it has one
+ * The HTTP response for a run (contracts/api.openapi.yaml, {@code Run}): the question, its status ({@link RunStatus}), the outcome once it has one
  * ("answered" or "stopped"), and every step so far, so a caller can see how the answer
  * was reached (which tools, which arguments, what came back). A response DTO, separate from
  * core's types, like a NestJS response class.
@@ -23,13 +24,15 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RunResponse(
         String id,
+        String question,
         String status,
         @Nullable String outcome,
         @Nullable String answer,
         @Nullable String stopReason,
         @Nullable String detail,
         List<StepView> steps,
-        UsageView usage) {
+        UsageView usage,
+        Instant createdAt) {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record StepView(
@@ -58,13 +61,25 @@ public record RunResponse(
                 RunEvents.stepsOf(state).stream().map(RunResponse::step).toList();
         UsageView usage = UsageView.of(state.usage());
         String id = run.id().toString();
+        String question = run.question();
         String status = run.status().value();
+        Instant created = run.createdAt();
         return switch (state.outcome()) {
-            case null -> new RunResponse(id, status, null, null, null, null, steps, usage);
+            case null -> new RunResponse(id, question, status, null, null, null, null, steps, usage, created);
             case RunResult.Answered answered ->
-                new RunResponse(id, status, "answered", answered.answer(), null, null, steps, usage);
+                new RunResponse(id, question, status, "answered", answered.answer(), null, null, steps, usage, created);
             case RunResult.Stopped stopped ->
-                new RunResponse(id, status, "stopped", null, stopped.reason().name(), stopped.detail(), steps, usage);
+                new RunResponse(
+                        id,
+                        question,
+                        status,
+                        "stopped",
+                        null,
+                        stopped.reason().name(),
+                        stopped.detail(),
+                        steps,
+                        usage,
+                        created);
         };
     }
 

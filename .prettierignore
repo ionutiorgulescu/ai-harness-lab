@@ -6,3 +6,4 @@ fixtures/answers/
 .local/
 # Generated; a drift test compares the exact bytes (pnpm contracts:generate).
 contracts/*.schema.json
+apps/web/src/api/schema.d.ts

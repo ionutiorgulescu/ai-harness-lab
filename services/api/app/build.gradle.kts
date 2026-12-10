@@ -22,6 +22,7 @@ dependencies {
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.archunit)
+    testImplementation(libs.jackson.dataformat.yaml) // the API contract is YAML
     testImplementation(libs.wiremock)
     testImplementation(libs.spring.boot.testcontainers) // @ServiceConnection: the app connects to the container
     testImplementation(libs.testcontainers.postgresql)
@@ -31,6 +32,11 @@ dependencies {
 // The snapshot schema is part of the app: the importer validates every file against it.
 tasks.processResources {
     from(rootDir.resolve("../../contracts/market-snapshot.schema.json")) { into("contracts") }
+}
+
+// The API contract: the controller tests check every response against it (ApiContract).
+tasks.processTestResources {
+    from(rootDir.resolve("../../contracts/api.openapi.yaml")) { into("contracts") }
 }
 
 // ./gradlew :app:importMarketData [-Pdir=<folder>]: loads snapshot files into Postgres, then exits.

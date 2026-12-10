@@ -5,11 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import lab.aiharness.app.json.JsonValues;
 import lab.aiharness.app.runs.RunService.Submitted;
 import lab.aiharness.app.runs.RunStore.StoredRun;
 import org.jspecify.annotations.Nullable;
@@ -52,9 +49,6 @@ class RunController {
 
     /** The request body, validated like a NestJS DTO with class-validator. */
     record AskRequest(@NotBlank @Size(max = 2_000) String question) {}
-
-    /** One event: its place in the run's history, its type, and its figures. */
-    record EventView(int seq, String type, Map<String, @Nullable Object> data, Instant createdAt) {}
 
     /**
      * Queues a question. With an {@code Idempotency-Key} header, sending the same request again
@@ -103,12 +97,9 @@ class RunController {
     }
 
     @GetMapping("/runs/{id}/events")
-    List<EventView> events(@PathVariable UUID id) {
+    List<RunEventView> events(@PathVariable UUID id) {
         stored(id); // an unknown run is a 404, not an empty list
-        return runs.events(id).stream()
-                .map(event -> new EventView(
-                        event.seq(), event.type(), JsonValues.toWireObject(event.data()), event.createdAt()))
-                .toList();
+        return runs.events(id).stream().map(RunEventView::of).toList();
     }
 
     private StoredRun stored(UUID id) {

@@ -1,0 +1,155 @@
+.conversation {
+  padding: 14px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 220px;
+}
+
+.exchange {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+
+.exchange[data-active='true'] {
+  opacity: 1;
+}
+
+.message {
+  max-width: 82%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  animation: enter 0.35s ease-out;
+}
+
+.you {
+  align-self: flex-end;
+  background: rgba(77, 226, 255, 0.1);
+  border: 1px solid rgba(77, 226, 255, 0.3);
+}
+
+.agent {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+}
+
+.who {
+  display: flex;
+  gap: 12px;
+  font: 600 10px var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--dim);
+  margin-bottom: 4px;
+}
+
+.open {
+  margin-left: auto;
+  letter-spacing: 0.06em;
+}
+
+.text {
+  margin: 0;
+}
+
+.answer :first-child {
+  margin-top: 0;
+}
+
+.answer :last-child {
+  margin-bottom: 0;
+}
+
+.answer strong {
+  color: var(--mint);
+  font-family: var(--mono);
+}
+
+.answer table {
+  border-collapse: collapse;
+}
+
+.answer th,
+.answer td {
+  border: 1px solid var(--line2);
+  padding: 4px 8px;
+}
+
+.problem {
+  color: var(--red);
+  font-family: var(--mono);
+}
+
+.typing span {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--violet);
+  animation: blink 1s infinite;
+}
+
+.typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 1;
+  }
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+}
+
+.steps {
+  margin-top: 10px;
+  font: 12px var(--mono);
+  color: var(--dim);
+}
+
+.steps summary {
+  cursor: pointer;
+}
+
+.steps ol {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.stepHead {
+  color: var(--violet);
+}
+
+.call {
+  margin: 4px 0 4px 8px;
+}
+
+.call [data-status='SUCCEEDED'] {
+  color: var(--mint);
+}
+
+.call [data-status]:not([data-status='SUCCEEDED']) {
+  color: var(--red);
+}
+
+.call pre {
+  margin: 6px 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 6px;
+  color: var(--text);
+}

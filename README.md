@@ -90,9 +90,9 @@ Key design choices (see [`docs/adr/`](docs/adr/)):
 services/api/          Java: core (agent loop, no Spring) + app (Spring Boot)    — week 3
 services/ai/           Python: FastAPI model gateway                             — week 2
 services/sandbox/      Python image the agent's code runs in, locked down        — week 3
-apps/web/              React UI for runs and approvals                           — week 4
+apps/web/              React console: ask, watch a run live, read the answer     ✅ (4.3.1)
 packages/market-data/  TypeScript: yahoo-finance2 snapshot downloader            ✅
-contracts/             market-snapshot.schema.json ✅ · ai-gateway.openapi.yaml  — week 2
+contracts/             market-snapshot.schema.json · ai-gateway.openapi.yaml · api.openapi.yaml ✅
 infra/                 Docker Compose: Postgres, Redis, LocalStack               ✅
 docs/                  plan, ADRs, notes
 ```

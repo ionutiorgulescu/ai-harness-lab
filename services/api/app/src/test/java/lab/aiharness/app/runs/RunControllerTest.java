@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
+import lab.aiharness.app.ApiContract;
 import lab.aiharness.app.TestDatabase;
 import lab.aiharness.app.marketdata.MarketDataImporter;
 import lab.aiharness.core.conversation.SystemMessage;
@@ -56,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The runs API over real HTTP, with the background workers on and a scripted model in place of
- * the gateway. The context is closed afterwards, so its workers stop.
+ * the gateway. Every response is checked against contracts/api.openapi.yaml ({@link ApiContract}). The context is closed afterwards, so its workers stop.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -341,6 +342,17 @@ class RunControllerTest {
                         "event:run.finished");
         assertThat(lines) // jsonb keeps keys in its own order, so look for the field
                 .anyMatch(line -> line.startsWith("data:") && line.contains("\"callId\":\"call_1\""));
+        // Each message is the whole event, as GET /runs/{id}/events gives it (the contract's RunEvent).
+        List<String> data = lines.stream()
+                .filter(line -> line.startsWith("data:"))
+                .map(line -> line.substring("data:".length()))
+                .toList();
+        assertThat(data).hasSize(5);
+        assertThat(JSON.readTree(data.getFirst()).get("seq").asInt()).isEqualTo(1);
+        assertThat(JSON.readTree(data.getFirst()).get("type").asString()).isEqualTo("run.created");
+        assertThat(JSON.readTree(data.getLast()).has("createdAt")).isTrue();
+        assertThat(JSON.readTree(data.getLast()).get("data").get("status").asString())
+                .isEqualTo("answered");
     }
 
     @Test
@@ -408,7 +420,8 @@ class RunControllerTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .GET()
                 .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        return ApiContract.check(
+                request.method(), HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
     /** POSTs a question, expects 202, and waits for the run to end. */
@@ -441,7 +454,8 @@ class RunControllerTest {
                 .header("Idempotency-Key", idempotencyKey)
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        return ApiContract.check(
+                request.method(), HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
     private HttpResponse<String> postTo(String path, String body) throws IOException, InterruptedException {
@@ -449,6 +463,7 @@ class RunControllerTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        return ApiContract.check(
+                request.method(), HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 }

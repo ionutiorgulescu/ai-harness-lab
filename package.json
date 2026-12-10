@@ -10,8 +10,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc --build",
-    "typecheck": "tsc --build --noEmit && tsc -p scripts",
+    "build": "tsc --build && pnpm --filter @harness-lab/web build",
+    "typecheck": "tsc --build --noEmit && tsc -p scripts && tsc -p apps/web",
     "clean": "tsc --build --clean",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -34,10 +34,12 @@
     "data:snapshot": "tsc --build packages/market-data && node --env-file-if-exists=.env packages/market-data/dist/bin/snapshot.js",
     "data:import": "services/api/gradlew -p services/api :app:importMarketData",
     "contracts:generate": "tsc --build packages/market-data && node packages/market-data/dist/bin/export-json-schema.js",
-    "contracts:lint": "redocly lint contracts/ai-gateway.openapi.yaml",
+    "contracts:lint": "redocly lint contracts/ai-gateway.openapi.yaml contracts/api.openapi.yaml",
     "spike:tools": "node --env-file-if-exists=.env scripts/spikes/tool-calling.ts",
     "ollama:serve": "sh scripts/ollama-serve.sh",
-    "ai:serve": "uv run --project services/ai --env-file .env python -m ai_gateway"
+    "ai:serve": "uv run --project services/ai --env-file .env python -m ai_gateway",
+    "web:dev": "pnpm --filter @harness-lab/web dev",
+    "web:types": "pnpm --filter @harness-lab/web types"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
@@ -48,6 +50,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-react-hooks": "7.1.1",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "simple-git-hooks": "^2.14.0",

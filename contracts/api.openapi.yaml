@@ -1,0 +1,555 @@
+openapi: 3.1.1
+info:
+  title: Research agent API
+  version: 1.0.0
+  summary: The Java service's public API, used by the web console.
+  description: |
+    Ask the research agent a question and follow the run that answers it. A run is queued and
+    done by a background worker (ADR 0013); its progress is saved as events, which a client can
+    list or receive live as Server-Sent Events.
+
+    This file is the source of truth for the API (ADR 0010). Rules:
+
+    - **The Java service is checked against it.** Every response in the controller tests is
+      validated against the schema this file gives for its path and status.
+    - **The web console is generated from it.** Its TypeScript types come from this file
+      (`pnpm web:types`), so a change here that the console doesn't handle fails `tsc`.
+    - **Changes are additive.** New response fields and new event types may appear: clients
+      ignore fields and events they don't know.
+    - **Naming.** JSON fields are `camelCase`. Enum values from the agent's core (finish reasons,
+      stop reasons, tool statuses) are `UPPER_SNAKE_CASE`; run statuses are lower case.
+    - **Errors** use RFC 9457 problem details (`application/problem+json`).
+    - **Events carry figures only** (steps, tokens, times, statuses), never what the model or a
+      tool said: that is in the run itself.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://127.0.0.1:8090
+    description: Local development
+
+# No authentication yet: the service runs on the developer's machine only. It comes with any
+# deployment beyond localhost.
+security: []
+
+tags:
+  - name: runs
+    description: Questions and the runs that answer them
+
+paths:
+  /runs:
+    post:
+      operationId: askQuestion
+      tags: [runs]
+      summary: Ask a question
+      description: |
+        Queues a run and answers at once with `202`, the run and its URL. With an
+        `Idempotency-Key`, sending the same request again returns the run it started (with
+        `Idempotent-Replayed: true`) instead of starting another.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Any string the client makes up for this question, sent again on retries.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+            pattern: \S
+          example: 2f0c0e1e-6a3e-4a7b-9c39-5d1d0e8b7a10
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+      responses:
+        '202':
+          description: The run is queued (or, for a replayed key, the run it started).
+          headers:
+            Location:
+              description: The run's URL.
+              schema:
+                type: string
+                format: uri-reference
+            Idempotent-Replayed:
+              description: '`true` when the response is for a request already received.'
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          description: The idempotency key was already used for a different question.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /runs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getRun
+      tags: [runs]
+      summary: Read a run as it stands
+      responses:
+        '200':
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /runs/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: cancelRun
+      tags: [runs]
+      summary: Cancel a run
+      description: Stops a queued or running run. A late reply from the model is thrown away.
+      responses:
+        '200':
+          description: The cancelled run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The run has already finished.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /runs/{id}/events:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: listRunEvents
+      tags: [runs]
+      summary: List what happened in a run, in order
+      responses:
+        '200':
+          description: The run's events, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunEventList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /runs/{id}/events/stream:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: streamRunEvents
+      tags: [runs]
+      summary: Receive a run's events as they happen
+      description: |
+        Server-Sent Events. Each message's `data` is one `RunEvent` as JSON, the same as an
+        item of `GET /runs/{id}/events`; its `id` is the event's `seq` and its `event` the
+        event's `type`. A client that reconnects sends `Last-Event-ID` and gets only what came
+        after it; browsers' `EventSource` does this on its own. The stream closes after
+        `run.finished`, `run.cancelled` or `run.failed`.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The `seq` of the last event the client received.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                id: 1
+                event: run.created
+                data: {"seq":1,"type":"run.created","data":{"promptId":"research-agent@v3","tools":9},"createdAt":"2026-12-10T09:30:00.123Z"}
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  parameters:
+    RunId:
+      name: id
+      in: path
+      required: true
+      description: The run's id.
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: The request doesn't match this contract (a blank question, a bad id, ...).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: No run has this id.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Not Found
+            status: 404
+            detail: No run with id 58eca6cf-1f0e-4d2b-9a43-3f1f2b6f9d11
+
+  schemas:
+    AskRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: \S
+          description: The question, in plain words. Spaces around it are removed.
+          example: What was KO's maximum drawdown in 2022, and how volatile was it?
+
+    RunStatus:
+      type: string
+      enum: [queued, running, answered, stopped, failed, cancelled]
+      description: |
+        `queued → running → answered | stopped | failed | cancelled`. The last four are final.
+        `stopped` means the run ended on a limit or a model failure (see `stopReason`);
+        `failed` means a bug ended it.
+
+    Run:
+      type: object
+      required: [id, question, status, steps, usage, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        question:
+          type: string
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        outcome:
+          type: string
+          enum: [answered, stopped]
+          description: Present once the agent has finished.
+        answer:
+          type: string
+          description: The final answer (Markdown), when `outcome` is `answered`.
+        stopReason:
+          $ref: '#/components/schemas/StopReason'
+        detail:
+          type: string
+          description: More about why the run stopped, when there is more to say.
+        steps:
+          type: array
+          description: Every model call so far, with the tool calls it asked for.
+          items:
+            $ref: '#/components/schemas/Step'
+        usage:
+          $ref: '#/components/schemas/Usage'
+        createdAt:
+          type: string
+          format: date-time
+
+    StopReason:
+      type: string
+      enum: [MAX_STEPS, TOKEN_BUDGET, TIMEOUT, REPEATED_CALL, TRUNCATED, NO_ANSWER, MODEL_FAILED]
+
+    FinishReason:
+      type: string
+      enum: [STOP, TOOL_CALLS, LENGTH]
+
+    ToolStatus:
+      type: string
+      enum: [SUCCEEDED, FAILED, INVALID_ARGUMENTS, UNKNOWN_TOOL, CRASHED]
+
+    Step:
+      type: object
+      required: [number, model, content, finishReason, toolCalls, usage]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        model:
+          type: string
+        content:
+          type: string
+          description: What the model wrote (empty when it only called tools).
+        thinking:
+          type: string
+          description: The model's reasoning, for models that show it.
+        finishReason:
+          $ref: '#/components/schemas/FinishReason'
+        toolCalls:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolCall'
+        usage:
+          $ref: '#/components/schemas/Usage'
+
+    ToolCall:
+      type: object
+      required: [id, tool, status, observation, elapsedMs]
+      properties:
+        id:
+          type: string
+        tool:
+          type: string
+        arguments:
+          description: The arguments as the model sent them (raw text when they weren't valid JSON).
+        status:
+          $ref: '#/components/schemas/ToolStatus'
+        observation:
+          type: string
+          description: What the model was told the tool returned.
+        elapsedMs:
+          type: integer
+          minimum: 0
+
+    Usage:
+      type: object
+      required: [promptTokens, completionTokens]
+      properties:
+        promptTokens:
+          type: integer
+          minimum: 0
+        completionTokens:
+          type: integer
+          minimum: 0
+
+    RunEventList:
+      type: array
+      items:
+        $ref: '#/components/schemas/RunEvent'
+
+    RunEvent:
+      description: One thing that happened in a run. `type` says which, and the shape of `data`.
+      oneOf:
+        - $ref: '#/components/schemas/RunCreatedEvent'
+        - $ref: '#/components/schemas/ModelRepliedEvent'
+        - $ref: '#/components/schemas/ToolFinishedEvent'
+        - $ref: '#/components/schemas/RunFinishedEvent'
+        - $ref: '#/components/schemas/RunCancelledEvent'
+        - $ref: '#/components/schemas/RunFailedEvent'
+      discriminator:
+        propertyName: type
+        mapping:
+          run.created: '#/components/schemas/RunCreatedEvent'
+          model.replied: '#/components/schemas/ModelRepliedEvent'
+          tool.finished: '#/components/schemas/ToolFinishedEvent'
+          run.finished: '#/components/schemas/RunFinishedEvent'
+          run.cancelled: '#/components/schemas/RunCancelledEvent'
+          run.failed: '#/components/schemas/RunFailedEvent'
+
+    EventBase:
+      type: object
+      required: [seq, type, data, createdAt]
+      properties:
+        seq:
+          type: integer
+          minimum: 1
+          description: The event's place in the run, from 1. Also its SSE `id`.
+        type:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    RunCreatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: run.created
+            data:
+              $ref: '#/components/schemas/RunCreatedData'
+
+    ModelRepliedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: model.replied
+            data:
+              $ref: '#/components/schemas/ModelRepliedData'
+
+    ToolFinishedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: tool.finished
+            data:
+              $ref: '#/components/schemas/ToolFinishedData'
+
+    RunFinishedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: run.finished
+            data:
+              $ref: '#/components/schemas/RunFinishedData'
+
+    RunCancelledEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: run.cancelled
+            data:
+              type: object
+
+    RunFailedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: run.failed
+            data:
+              $ref: '#/components/schemas/RunFailedData'
+
+    RunCreatedData:
+      type: object
+      required: [promptId, tools]
+      properties:
+        promptId:
+          type: string
+          description: The system prompt's id and version.
+          example: research-agent@v3
+        tools:
+          type: integer
+          minimum: 0
+          description: How many tools the agent was given.
+
+    ModelRepliedData:
+      type: object
+      required: [step, model, finishReason, toolCalls, promptTokens, completionTokens, ms]
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        model:
+          type: string
+        finishReason:
+          $ref: '#/components/schemas/FinishReason'
+        toolCalls:
+          type: integer
+          minimum: 0
+        promptTokens:
+          type: integer
+          minimum: 0
+        completionTokens:
+          type: integer
+          minimum: 0
+        ms:
+          type: integer
+          minimum: 0
+          description: How long the call took, gateway and model together.
+
+    ToolFinishedData:
+      type: object
+      required: [step, callId, tool, status, ms]
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        callId:
+          type: string
+        tool:
+          type: string
+        status:
+          $ref: '#/components/schemas/ToolStatus'
+        ms:
+          type: integer
+          minimum: 0
+
+    RunFinishedData:
+      type: object
+      required: [status, steps, tokens, activeMs]
+      properties:
+        status:
+          type: string
+          enum: [answered, stopped]
+        steps:
+          type: integer
+          minimum: 0
+        tokens:
+          type: integer
+          minimum: 0
+        activeMs:
+          type: integer
+          minimum: 0
+          description: Time spent working on the run, not counting time in the queue.
+        reason:
+          $ref: '#/components/schemas/StopReason'
+
+    RunFailedData:
+      type: object
+      required: [reason, attempts]
+      properties:
+        reason:
+          type: string
+        attempts:
+          type: integer
+          minimum: 1
+
+    Problem:
+      type: object
+      description: |
+        RFC 9457 problem details. Without `type`, the problem is `about:blank`: the HTTP status
+        says it all, and `detail` says what happened this time.
+      required: [title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+          description: What went wrong this time. Never contains prompt text.
+        instance:
+          type: string
+          format: uri-reference

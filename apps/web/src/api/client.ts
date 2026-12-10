@@ -1,0 +1,55 @@
+import createClient from 'openapi-fetch';
+import type { paths } from './schema';
+import type { Problem, Run } from './types';
+
+/**
+ * The typed HTTP client for the Java API, generated from the contract: paths, parameters and
+ * bodies are checked by tsc (like a NestJS client built from its Swagger document). In the browser
+ * `/api` is the Vite proxy to the service; `fetch` is looked up on each call so tests can stub it.
+ */
+const api = createClient<paths>({
+  baseUrl: new URL('/api', globalThis.location.origin).href,
+  fetch: (request) => globalThis.fetch(request),
+});
+
+/** A problem response (RFC 9457) from the API, or a network failure (status 0). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly problem?: Problem,
+  ) {
+    super(problem?.detail ?? problem?.title ?? `The API answered ${status}`);
+    this.name = 'ApiError';
+  }
+}
+
+function unwrap(result: { data?: Run; error?: Problem; response: Response }): Run {
+  if (result.data) return result.data;
+  throw new ApiError(result.response.status, result.error);
+}
+
+/**
+ * Asks a question. The idempotency key is made once per question by the caller, so a retry of
+ * the same request returns the run it already started instead of starting a second one.
+ */
+export async function askQuestion(question: string, idempotencyKey: string): Promise<Run> {
+  return unwrap(
+    await api.POST('/runs', {
+      body: { question },
+      params: { header: { 'Idempotency-Key': idempotencyKey } },
+    }),
+  );
+}
+
+export async function getRun(id: string): Promise<Run> {
+  return unwrap(await api.GET('/runs/{id}', { params: { path: { id } } }));
+}
+
+export async function cancelRun(id: string): Promise<Run> {
+  return unwrap(await api.POST('/runs/{id}/cancel', { params: { path: { id } } }));
+}
+
+/** The run's live events (Server-Sent Events), for EventSource. */
+export function eventStreamUrl(id: string): string {
+  return `/api/runs/${encodeURIComponent(id)}/events/stream`;
+}

@@ -8,3 +8,9 @@ packages:
 allowBuilds:
   # Its postinstall would rewrite git hooks; we install hooks via the `prepare` script instead.
   simple-git-hooks: false
+
+peerDependencyRules:
+  allowedVersions:
+    # openapi-typescript 7 asks for TypeScript 5 but only uses its stable printer API, which
+    # TypeScript 6 keeps; the drift test (apps/web/scripts/generate.test.ts) proves the output.
+    openapi-typescript>typescript: '6'
