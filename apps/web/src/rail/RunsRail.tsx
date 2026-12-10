@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { Link, useLocation, useMatch } from 'react-router';
 import { listRuns } from '../api/client';
 import type { RunPage, RunStatus } from '../api/types';
-import { useNow } from '../runs/useNow';
-import ui from '../ui/ui.module.css';
+import { ago } from '../shared/format';
+import { useNow } from '../shared/useNow';
+import ui from '../shared/ui.module.css';
 import styles from './RunsRail.module.css';
 
 /** While a run in the list is still going, read the list again this often. */
@@ -15,15 +16,6 @@ const ACTIVE: ReadonlySet<RunStatus> = new Set(['queued', 'running']);
 /** Whether any listed run is still queued or running. */
 export function anyActive(pages: readonly RunPage[] | undefined): boolean {
   return (pages ?? []).some((page) => page.items.some((run) => ACTIVE.has(run.status)));
-}
-
-/** "just now", "4 min ago", "3 h ago", or the date for anything older than a day. */
-export function ago(at: string, now: number): string {
-  const seconds = Math.max(0, (now - Date.parse(at)) / 1000);
-  if (seconds < 45) return 'just now';
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)} h ago`;
-  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 /**

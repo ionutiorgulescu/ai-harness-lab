@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BrowserRouter } from 'react-router';
 import { Console } from './Console';
-import { ThreadProvider } from './runs/thread';
+import { ThreadProvider } from './thread';
 
 /** Server state (TanStack Query), the conversation and the router around the console. */
 export function App() {

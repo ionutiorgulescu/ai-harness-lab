@@ -3,7 +3,7 @@ import Markdown from 'react-markdown';
 import { Link } from 'react-router';
 import { getRun } from '../api/client';
 import type { Run } from '../api/types';
-import ui from '../ui/ui.module.css';
+import ui from '../shared/ui.module.css';
 import styles from './Conversation.module.css';
 import { StepList } from './StepList';
 

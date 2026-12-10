@@ -1,6 +1,7 @@
 import type { RunEvent } from '../api/types';
-import ui from '../ui/ui.module.css';
-import { seconds, spans, type Lane } from './events';
+import ui from '../shared/ui.module.css';
+import { seconds } from '../shared/format';
+import { spans, type Lane } from './spans';
 import styles from './Timeline.module.css';
 
 const LANES: { lane: Lane; name: string }[] = [

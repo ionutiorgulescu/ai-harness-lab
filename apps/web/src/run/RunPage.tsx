@@ -5,16 +5,17 @@ import { cancelRun, getRun } from '../api/client';
 import { SystemMap } from '../map/SystemMap';
 import { REPLAY_SPEED, useReplay } from '../map/useReplay';
 import type { Run } from '../api/types';
-import ui from '../ui/ui.module.css';
+import ui from '../shared/ui.module.css';
 import { Conversation } from './Conversation';
 import { EventFeed } from './EventFeed';
-import { seconds, totals } from './events';
-import { Header } from './Header';
-import layout from './layout.module.css';
-import { Timeline } from './Timeline';
-import { useNow } from './useNow';
-import { useRunEvents } from './useRunEvents';
-import { useThread } from './thread';
+import { totals } from '../events/events';
+import { seconds } from '../shared/format';
+import { Header } from '../shared/Header';
+import layout from '../shared/page.module.css';
+import { Timeline } from '../timeline/Timeline';
+import { useNow } from '../shared/useNow';
+import { useRunEvents } from '../events/useRunEvents';
+import { useThread } from '../app/thread';
 
 /** `/runs/:id`: one run, live. Keyed by id, so another run starts from a clean slate. */
 export function RunPage() {

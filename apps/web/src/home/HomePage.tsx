@@ -1,6 +1,6 @@
-import ui from '../ui/ui.module.css';
-import { Header } from './Header';
-import layout from './layout.module.css';
+import ui from '../shared/ui.module.css';
+import { Header } from '../shared/Header';
+import layout from '../shared/page.module.css';
 
 const EXAMPLES = [
   "What was KO's maximum drawdown in 2022, and how volatile was it?",

@@ -13,7 +13,7 @@ export default defineConfig({
         '**/index.ts',
         '**/*.d.ts',
         '**/main.tsx',
-        '**/test-setup.ts',
+        'apps/*/src/test/**', // test setup and helpers, not the app
       ],
       reporter: ['text', 'html', 'lcov'],
     },

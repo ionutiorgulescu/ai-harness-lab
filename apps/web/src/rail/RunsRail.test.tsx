@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunPage, RunSummary } from '../api/types';
 import { FakeEventSource, RUN_ID, run } from '../test/fixtures';
 import { isRunsList, json, renderApp } from '../test/render';
-import { POLL_MS, ago, anyActive } from './RunsRail';
+import { POLL_MS, anyActive } from './RunsRail';
 
 const summary = (overrides: Partial<RunSummary> = {}): RunSummary => ({
   id: crypto.randomUUID(),
@@ -110,16 +110,5 @@ describe('anyActive', () => {
     expect(anyActive([{ items: [summary(), summary({ status: 'queued' })] }])).toBe(true);
     expect(anyActive([{ items: [summary(), summary({ status: 'failed' })] }])).toBe(false);
     expect(anyActive(undefined)).toBe(false);
-  });
-});
-
-describe('ago', () => {
-  const now = Date.parse('2026-12-10T12:00:00Z');
-
-  it('says how long ago, in words a list can show', () => {
-    expect(ago('2026-12-10T11:59:30Z', now)).toBe('just now');
-    expect(ago('2026-12-10T11:56:00Z', now)).toBe('4 min ago');
-    expect(ago('2026-12-10T09:00:00Z', now)).toBe('3 h ago');
-    expect(ago('2026-12-08T09:00:00Z', now)).toMatch(/Dec 8|8 Dec/);
   });
 });

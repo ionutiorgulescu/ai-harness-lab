@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { RunStatus } from '../api/types';
-import ui from '../ui/ui.module.css';
+import ui from './ui.module.css';
 import styles from './Header.module.css';
 
 export interface Metric {

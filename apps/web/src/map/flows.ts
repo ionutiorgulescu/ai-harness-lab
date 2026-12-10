@@ -1,5 +1,5 @@
 import type { RunEvent } from '../api/types';
-import { FINAL_EVENTS, processOf } from '../runs/events';
+import { FINAL_EVENTS, processOf } from '../events/events';
 
 export type NodeId = 'browser' | 'api' | 'gateway' | 'ollama' | 'postgres' | 'sandbox';
 export type EdgeId =

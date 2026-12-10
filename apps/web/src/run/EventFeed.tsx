@@ -1,8 +1,9 @@
 import type { RunEvent } from '../api/types';
-import ui from '../ui/ui.module.css';
-import { describe, seconds } from './events';
+import ui from '../shared/ui.module.css';
+import { describe } from '../events/describe';
+import { seconds } from '../shared/format';
 import styles from './EventFeed.module.css';
-import type { Connection } from './useRunEvents';
+import type { Connection } from '../events/useRunEvents';
 
 const CONNECTION: Record<Connection, string> = {
   connecting: 'connecting…',

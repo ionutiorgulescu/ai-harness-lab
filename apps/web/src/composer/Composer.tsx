@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, askQuestion } from '../api/client';
 import styles from './Composer.module.css';
-import { useThread } from './thread';
+import { useThread } from '../app/thread';
 
 const MAX = 2000; // the contract's limit
 

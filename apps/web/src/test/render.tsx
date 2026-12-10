@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { Console } from '../Console';
-import { ThreadProvider } from '../runs/thread';
+import { Console } from '../app/Console';
+import { ThreadProvider } from '../app/thread';
 
 /** The app as App.tsx builds it, at `path`, with no retries (failures show at once). */
 export function renderApp(path: string) {

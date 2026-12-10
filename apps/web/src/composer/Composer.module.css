@@ -40,7 +40,7 @@
 }
 
 .ask {
-  composes: button from '../ui/ui.module.css';
+  composes: button from '../shared/ui.module.css';
 }
 
 .error {

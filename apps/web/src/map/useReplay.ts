@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { RunEvent } from '../api/types';
-import { useNow } from '../runs/useNow';
+import { useNow } from '../shared/useNow';
 
 /** How much faster than real time a replay runs. */
 export const REPLAY_SPEED = 4;
