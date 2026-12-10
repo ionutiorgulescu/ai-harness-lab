@@ -31,6 +31,9 @@ public class SandboxRunner {
      */
     public static final int MAX_CODE_BYTES = 64 * 1024;
 
+    /** Where the data is mounted, read-only. */
+    static final String DATA = "/data";
+
     /** How long to wait for a killed container to stop. */
     private static final Duration KILL_GRACE = Duration.ofSeconds(10);
 
@@ -38,14 +41,17 @@ public class SandboxRunner {
 
     private final DockerEngine docker;
     private final SandboxProperties properties;
+    private final SandboxData data;
 
-    SandboxRunner(DockerEngine docker, SandboxProperties properties) {
+    SandboxRunner(DockerEngine docker, SandboxProperties properties, SandboxData data) {
         this.docker = docker;
         this.properties = properties;
+        this.data = data;
     }
 
     /**
-     * Runs {@code code} with {@code python -I -c}.
+     * Runs {@code code} with {@code python -I -c}, with the current data at {@code /data}
+     * (read-only; absent when no data has been imported).
      *
      * @throws IllegalArgumentException if the code is blank, too long or contains a NUL character
      * @throws SandboxException if the sandbox itself fails (Docker unreachable, image missing)
@@ -114,7 +120,10 @@ public class SandboxRunner {
                 properties.memoryMb(),
                 properties.cpus(),
                 properties.pids(),
-                Map.of("/workspace", properties.workspaceMb(), "/tmp", 16));
+                Map.of("/workspace", properties.workspaceMb(), "/tmp", 16),
+                data.volume()
+                        .map(v -> List.of(new DockerEngine.Mount(v, DATA, true)))
+                        .orElse(List.of()));
     }
 
     private static void check(String code) {

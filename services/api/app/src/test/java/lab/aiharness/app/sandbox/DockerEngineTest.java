@@ -22,7 +22,8 @@ class DockerEngineTest {
             512,
             1.5,
             64,
-            Map.of("/workspace", 64));
+            Map.of("/workspace", 64),
+            List.of(new DockerEngine.Mount("harness-sandbox-data-1", "/data", true)));
 
     @Test
     @SuppressWarnings("unchecked")
@@ -46,6 +47,17 @@ class DockerEngineTest {
                 .containsEntry("NanoCpus", 1_500_000_000L)
                 .containsEntry("Tmpfs", Map.of("/workspace", "rw,size=64m,uid=10001,gid=10001,mode=0700"))
                 .containsEntry("LogConfig", Map.of("Type", "none")) // output never written to disk
+                .containsEntry(
+                        "Mounts",
+                        List.of(Map.of(
+                                "Type",
+                                "volume",
+                                "Source",
+                                "harness-sandbox-data-1",
+                                "Target",
+                                "/data",
+                                "ReadOnly",
+                                true)))
                 .doesNotContainKeys("Binds", "Privileged", "CapAdd", "Devices"); // nothing from the host
     }
 

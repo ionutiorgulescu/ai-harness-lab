@@ -49,8 +49,11 @@ Options considered:
   | Isolated interpreter | `python -I`                                             | Environment variables and the current folder changing what Python loads |
 
 - **Data comes in read-only.** The container can't reach Postgres. The service exports the
-  market data to CSV files in a Docker volume, mounted read-only at `/data`; the agent's code
-  reads files and nothing else.
+  market data to CSV files (one price file per ticker, plus securities, dividends, splits and
+  financials) and copies them into a Docker volume through Docker's archive API, mounted
+  read-only at `/data`. The volume is named after a hash of its content: new data goes into a
+  new volume, so a run never sees a half-written refresh, and old volumes are removed once
+  unused. News is left out: headlines are untrusted text and code has no use for them.
 - **Every container is removed** after the call, whatever happened, so no state carries from
   one call to the next.
 

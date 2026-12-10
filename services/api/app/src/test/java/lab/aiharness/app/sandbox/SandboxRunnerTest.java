@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
 import lab.aiharness.app.config.SandboxProperties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Tag;
@@ -20,6 +22,22 @@ class SandboxRunnerTest {
     private static final String IMAGE = System.getProperty("harness.sandbox.test-image", "sandbox:test");
 
     private static final DockerEngine DOCKER = SandboxConfiguration.engine(properties(IMAGE, Duration.ofSeconds(5)));
+
+    /** No data imported: nothing is mounted at /data. */
+    private static final SandboxData NO_DATA = new SandboxData(
+            DOCKER,
+            new SandboxFiles() {
+                @Override
+                public Optional<String> fingerprint() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Map<String, byte[]> files() {
+                    return Map.of();
+                }
+            },
+            IMAGE);
 
     private final SandboxRunner sandbox = runner(Duration.ofSeconds(10), 256);
 
@@ -190,7 +208,7 @@ class SandboxRunnerTest {
 
     @Test
     void a_missing_image_is_reported_with_how_to_build_it() {
-        var runner = new SandboxRunner(DOCKER, properties("sandbox:does-not-exist", Duration.ofSeconds(5)));
+        var runner = new SandboxRunner(DOCKER, properties("sandbox:does-not-exist", Duration.ofSeconds(5)), NO_DATA);
 
         assertThatThrownBy(() -> runner.run("print(1)"))
                 .isInstanceOf(SandboxException.class)
@@ -200,7 +218,7 @@ class SandboxRunnerTest {
 
     private static SandboxRunner runner(Duration timeout, int memoryMb) {
         var properties = new SandboxProperties(null, IMAGE, timeout, memoryMb, 1.0, 64, 16, 10_240);
-        return new SandboxRunner(DOCKER, properties);
+        return new SandboxRunner(DOCKER, properties, NO_DATA);
     }
 
     private static SandboxProperties properties(String image, Duration timeout) {

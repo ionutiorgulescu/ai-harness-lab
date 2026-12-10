@@ -9,11 +9,11 @@ stops: [ADR 0014](../../docs/adr/0014-sandbox-for-agent-code.md).
 
 ## What code running here can use
 
-| Path         | Access     | Contents                                                     |
-| ------------ | ---------- | ------------------------------------------------------------ |
-| `/data`      | read-only  | Market data as CSV files (mounted by the runner)             |
-| `/workspace` | read-write | Scratch space and charts, a small tmpfs, gone after the call |
-| `/tmp`       | read-write | A small tmpfs; matplotlib keeps its cache here               |
+| Path         | Access     | Contents                                                                                                     |
+| ------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `/data`      | read-only  | Market data as CSV files, described in its own `README.md` (mounted by the runner; absent before any import) |
+| `/workspace` | read-write | Scratch space and charts, a small tmpfs, gone after the call                                                 |
+| `/tmp`       | read-write | A small tmpfs; matplotlib keeps its cache here                                                               |
 
 ## Commands
 

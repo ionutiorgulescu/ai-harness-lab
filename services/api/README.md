@@ -194,6 +194,13 @@ printed more than the limit. Why a container, and what each lock stops:
 - **Locks are code, limits are settings.** No network, read-only filesystem, user 10001, no
   capabilities, `no-new-privileges` and no log file are fixed in `DockerEngine.createBody`. Time,
   memory, CPU, processes and output size are `harness.sandbox.*` in `application.yaml`.
+- **Data at `/data`, read-only.** `MarketDataFiles` exports the market data as CSV (one
+  `prices/SYMBOL.csv` per ticker, `securities`, `dividends`, `splits`, `financials`, and a
+  `README.md` describing the columns; no news). `SandboxData` copies it into a Docker volume
+  named after a hash of the content, through a container that is never started, and every run
+  mounts it read-only. Before each run one query checks whether the data changed; only then is
+  it exported again (into a new volume, so a running sandbox never sees half the files). The
+  sandbox asks a `SandboxFiles` port for the files, like the agent loop asks `ModelGateway`.
 - **Output is read live, never stored.** The runner attaches before starting the container and
   keeps the first 10 KB of stdout and of stderr, dropping the rest as it arrives. Docker writes
   no log file, so a flood can't fill the disk.

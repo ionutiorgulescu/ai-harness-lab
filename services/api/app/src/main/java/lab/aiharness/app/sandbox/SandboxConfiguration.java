@@ -25,8 +25,13 @@ public class SandboxConfiguration {
     }
 
     @Bean
-    SandboxRunner sandboxRunner(DockerEngine docker, SandboxProperties properties) {
-        return new SandboxRunner(docker, properties);
+    SandboxData sandboxData(DockerEngine docker, SandboxFiles files, SandboxProperties properties) {
+        return new SandboxData(docker, files, properties.image());
+    }
+
+    @Bean
+    SandboxRunner sandboxRunner(DockerEngine docker, SandboxProperties properties, SandboxData data) {
+        return new SandboxRunner(docker, properties, data);
     }
 
     /** Also used by the sandbox tests, which run without Spring. */

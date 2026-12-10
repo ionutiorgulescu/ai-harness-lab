@@ -50,6 +50,7 @@ final class DockerEngine implements AutoCloseable {
      * @param command the process to start, e.g. {@code python -I -c <code>}
      * @param labels marks the container, so leftovers can be found and removed
      * @param tmpfs writable in-memory folders, path to size in MB (the rest is read-only)
+     * @param mounts Docker volumes to mount
      */
     record ContainerSpec(
             String image,
@@ -58,7 +59,11 @@ final class DockerEngine implements AutoCloseable {
             int memoryMb,
             double cpus,
             int pids,
-            Map<String, Integer> tmpfs) {}
+            Map<String, Integer> tmpfs,
+            List<Mount> mounts) {}
+
+    /** A named Docker volume mounted at {@code target}. */
+    record Mount(String volume, String target, boolean readOnly) {}
 
     /** What the container printed, cut to the limit. */
     record Output(String stdout, String stderr, boolean truncated) {}
@@ -121,6 +126,58 @@ final class DockerEngine implements AutoCloseable {
         return response;
     }
 
+    /** Creates a named volume; one that already exists is left as it is. */
+    void createVolume(String name, Map<String, String> labels) {
+        try (Response response = call("POST", "/volumes/create", Map.of("Name", name, "Labels", labels))) {
+            expect(response, "create volume " + name, 201);
+        }
+    }
+
+    boolean volumeExists(String name) {
+        try (Response response = call("GET", "/volumes/" + name, null)) {
+            return expect(response, "inspect volume " + name, 200, 404).has("Name");
+        }
+    }
+
+    /** Names of the volumes carrying a label. */
+    List<String> volumesWithLabel(String label) {
+        try (Response response = call("GET", "/volumes?filters=" + labelFilter(label), null)) {
+            List<String> names = new ArrayList<>();
+            expect(response, "list volumes", 200)
+                    .path("Volumes")
+                    .forEach(v -> names.add(v.path("Name").asString()));
+            return names;
+        }
+    }
+
+    /** Removes a volume; false if a container still uses it. */
+    boolean removeVolume(String name) {
+        try (Response response = call("DELETE", "/volumes/" + name, null)) {
+            if (response.getStatusCode() == 409) {
+                return false; // a container still mounts it
+            }
+            expect(response, "remove volume " + name, 204, 404);
+            return true;
+        }
+    }
+
+    /** Whether a file exists in a container, started or not. */
+    boolean hasFile(String id, String path) {
+        String query = URLEncoder.encode(path, StandardCharsets.UTF_8);
+        try (Response response = call("GET", "/containers/" + id + "/archive?path=" + query, null)) {
+            return response.getStatusCode() == 200;
+        }
+    }
+
+    /** Extracts a tar archive into a folder of a container, started or not. */
+    void putArchive(String id, String folder, byte[] tar) {
+        String query = URLEncoder.encode(folder, StandardCharsets.UTF_8);
+        try (Response response =
+                call("PUT", "/containers/" + id + "/archive?path=" + query, tar, "application/x-tar")) {
+            expect(response, "copy files into the container", 200);
+        }
+    }
+
     /** Removes the container and its anonymous volumes, stopping it first if needed. */
     void remove(String id) {
         try (Response response = call("DELETE", "/containers/" + id + "?force=1&v=1", null)) {
@@ -130,8 +187,7 @@ final class DockerEngine implements AutoCloseable {
 
     /** Ids of the containers carrying a label, running or not. */
     List<String> containersWithLabel(String label) {
-        String filters = URLEncoder.encode("{\"label\":[\"" + label + "\"]}", StandardCharsets.UTF_8);
-        try (Response response = call("GET", "/containers/json?all=1&filters=" + filters, null)) {
+        try (Response response = call("GET", "/containers/json?all=1&filters=" + labelFilter(label), null)) {
             List<String> ids = new ArrayList<>();
             expect(response, "list containers", 200)
                     .forEach(c -> ids.add(c.path("Id").asString()));
@@ -173,6 +229,12 @@ final class DockerEngine implements AutoCloseable {
         body.put("User", USER); // not root
         body.put("WorkingDir", "/workspace");
         body.put("Labels", spec.labels());
+        host.put(
+                "Mounts",
+                spec.mounts().stream()
+                        .map(m -> Map.of(
+                                "Type", "volume", "Source", m.volume(), "Target", m.target(), "ReadOnly", m.readOnly()))
+                        .toList());
         body.put("NetworkDisabled", true);
         body.put("HostConfig", host);
         return body;
@@ -219,10 +281,20 @@ final class DockerEngine implements AutoCloseable {
         return bytes.toString(StandardCharsets.UTF_8);
     }
 
+    private static String labelFilter(String label) {
+        return URLEncoder.encode("{\"label\":[\"" + label + "\"]}", StandardCharsets.UTF_8);
+    }
+
     private Response call(String method, String path, @Nullable Map<String, Object> body) {
+        return body == null
+                ? call(method, path, null, "")
+                : call(method, path, JSON.writeValueAsBytes(body), "application/json");
+    }
+
+    private Response call(String method, String path, byte @Nullable [] body, String contentType) {
         Request.Builder request = Request.builder().method(method).path(API + path);
         if (body != null) {
-            request.putHeader("Content-Type", "application/json").bodyBytes(JSON.writeValueAsBytes(body));
+            request.putHeader("Content-Type", contentType).bodyBytes(body);
         }
         try {
             return http.execute(request.build());
