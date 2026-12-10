@@ -57,8 +57,14 @@ public record ModelReply(
             }
         }
 
+        public static final Usage NONE = new Usage(0, 0);
+
         public int totalTokens() {
             return promptTokens + completionTokens;
+        }
+
+        public Usage plus(Usage other) {
+            return new Usage(promptTokens + other.promptTokens, completionTokens + other.completionTokens);
         }
     }
 }

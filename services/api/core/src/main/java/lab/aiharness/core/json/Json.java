@@ -10,7 +10,17 @@ public sealed interface Json permits JsonObject, JsonArray, JsonString, JsonNumb
     /** Compact JSON text, keys in insertion order. */
     default String write() {
         StringBuilder out = new StringBuilder();
-        JsonWriter.write(this, out);
+        JsonWriter.write(this, out, false);
+        return out.toString();
+    }
+
+    /**
+     * Compact JSON text with object keys sorted: equal content gives equal text, whatever order
+     * the keys were written in. For comparing values, not for showing them.
+     */
+    default String writeCanonical() {
+        StringBuilder out = new StringBuilder();
+        JsonWriter.write(this, out, true);
         return out.toString();
     }
 

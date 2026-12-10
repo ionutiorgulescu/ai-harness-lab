@@ -37,6 +37,21 @@ class JsonTest {
     }
 
     @Test
+    void the_canonical_form_sorts_keys_at_every_depth() {
+        JsonObject a = JsonObject.builder()
+                .put("b", 1)
+                .put("a", JsonObject.builder().put("d", 1).put("c", 2).build())
+                .build();
+        JsonObject b = JsonObject.builder()
+                .put("a", JsonObject.builder().put("c", 2).put("d", 1).build())
+                .put("b", 1)
+                .build();
+
+        assertThat(a.write()).isNotEqualTo(b.write());
+        assertThat(a.writeCanonical()).isEqualTo(b.writeCanonical()).isEqualTo("{\"a\":{\"c\":2,\"d\":1},\"b\":1}");
+    }
+
+    @Test
     void writes_every_kind_of_value() {
         JsonArray all = JsonArray.of(
                 Json.of("text"),

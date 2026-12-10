@@ -1,5 +1,7 @@
 package lab.aiharness.core.json;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /** Writes compact JSON text (RFC 8259). */
@@ -7,10 +9,10 @@ final class JsonWriter {
 
     private JsonWriter() {}
 
-    static void write(Json value, StringBuilder out) {
+    static void write(Json value, StringBuilder out, boolean sortKeys) {
         switch (value) {
-            case JsonObject object -> writeObject(object, out);
-            case JsonArray array -> writeArray(array, out);
+            case JsonObject object -> writeObject(object, out, sortKeys);
+            case JsonArray array -> writeArray(array, out, sortKeys);
             case JsonString string -> writeString(string.value(), out);
             case JsonNumber number -> out.append(number.value().toString());
             case JsonBoolean bool -> out.append(bool.value());
@@ -18,28 +20,32 @@ final class JsonWriter {
         }
     }
 
-    private static void writeObject(JsonObject object, StringBuilder out) {
+    private static void writeObject(JsonObject object, StringBuilder out, boolean sortKeys) {
         out.append('{');
         boolean first = true;
-        for (Map.Entry<String, Json> member : object.members().entrySet()) {
+        List<Map.Entry<String, Json>> members = new ArrayList<>(object.members().entrySet());
+        if (sortKeys) {
+            members.sort(Map.Entry.comparingByKey());
+        }
+        for (Map.Entry<String, Json> member : members) {
             if (!first) {
                 out.append(',');
             }
             first = false;
             writeString(member.getKey(), out);
             out.append(':');
-            write(member.getValue(), out);
+            write(member.getValue(), out, sortKeys);
         }
         out.append('}');
     }
 
-    private static void writeArray(JsonArray array, StringBuilder out) {
+    private static void writeArray(JsonArray array, StringBuilder out, boolean sortKeys) {
         out.append('[');
         for (int i = 0; i < array.elements().size(); i++) {
             if (i > 0) {
                 out.append(',');
             }
-            write(array.elements().get(i), out);
+            write(array.elements().get(i), out, sortKeys);
         }
         out.append(']');
     }

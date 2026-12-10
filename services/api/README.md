@@ -12,12 +12,14 @@ model gateway ([`services/ai`](../ai)) for every model step. See
 
 ### Inside `core`
 
-| Package        | Contents                                                                                                  |
-| -------------- | --------------------------------------------------------------------------------------------------------- |
-| `json`         | Immutable JSON values (`Json` and its six kinds) and a writer; parsing JSON text happens in `app`         |
-| `conversation` | `Message` (system, user, assistant, tool) and `ToolCall`, mirroring the gateway contract                  |
-| `gateway`      | The `ModelGateway` port: request, reply, invalid tool calls, and failure kinds that say what is retryable |
-| `tool`         | The `Tool` contract: `ToolSpec` (name, description, JSON Schema), `ToolResult`, and a `Toolbox`           |
+| Package        | Contents                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `json`         | Immutable JSON values (`Json` and its six kinds) and a writer; parsing JSON text happens in `app`                     |
+| `conversation` | `Message` (system, user, assistant, tool) and `ToolCall`, mirroring the gateway contract                              |
+| `gateway`      | The `ModelGateway` port: request, reply, invalid tool calls, and failure kinds that say what is retryable             |
+| `tool`         | The `Tool` contract: `ToolSpec` (name, description, JSON Schema), `ToolResult`, and a `Toolbox`                       |
+| `prompt`       | `SystemPrompt`: versioned prompts in `resources/prompts/<name>-v<n>.md`, never edited once used                       |
+| `loop`         | `AgentLoop` (ReAct): runs tool calls, feeds errors back as observations, stops at an answer or a limit (`LoopLimits`) |
 
 Every type is a record or a sealed interface and checks its own rules when it is built, so an
 invalid value can't exist (a tool name the gateway would reject fails at start-up, not on the
