@@ -4,4 +4,5 @@
 plugins {
     id("harness.java-conventions") apply false
     alias(libs.plugins.spring.boot) apply false
+    alias(libs.plugins.openapi.generator) apply false
 }

@@ -1,14 +1,18 @@
 # syntax=docker/dockerfile:1
 
 # Java API image. Build from the repository root:
-#   docker build -t api services/api
+#   docker build --build-context contracts=contracts -t api services/api
+#
+# The gateway client is generated from contracts/, which is outside this folder: the named
+# build context hands over just that folder instead of making the whole repository the context.
 #
 # Base images are pinned by digest (a tag can be moved); Dependabot updates them. Both carry
 # Eclipse Temurin 25.0.5.1, the JDK the build expects (gradle/gradle-daemon-jvm.properties).
 
 # --- build: compile with every check and package the executable jar ---------------------
 FROM eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f AS build
-WORKDIR /src
+# The repository's layout, so gateway-client finds the contract at ../../contracts as it does locally.
+WORKDIR /repo/services/api
 
 # The wrapper and build scripts first, in their own layer: Gradle and the dependencies are
 # downloaded again only when these change, not on every code change.
@@ -16,6 +20,7 @@ COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 COPY build-logic ./build-logic
 COPY core/build.gradle.kts ./core/
+COPY gateway-client/build.gradle.kts ./gateway-client/
 COPY app/build.gradle.kts ./app/
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew --no-daemon --quiet :app:dependencies > /dev/null
@@ -23,6 +28,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 # Then the code. Tests run in CI's Java job, not here; compiling still applies Error Prone
 # and NullAway. The jar is then split into layers, from least to most often changed:
 # libraries first, our code last.
+COPY --from=contracts ai-gateway.openapi.yaml market-snapshot.schema.json /repo/contracts/
 COPY core/src ./core/src
 COPY app/src ./app/src
 RUN --mount=type=cache,target=/root/.gradle \

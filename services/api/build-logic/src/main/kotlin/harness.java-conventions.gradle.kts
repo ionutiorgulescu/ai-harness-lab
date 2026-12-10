@@ -32,6 +32,8 @@ tasks.withType<JavaCompile>().configureEach {
         // explicit. Tests are exempt: they pass nulls on purpose to check the guards.
         check("NullAway", if (name.contains("Test")) CheckSeverity.OFF else CheckSeverity.ERROR)
         option("NullAway:AnnotatedPackages", "lab.aiharness")
+        // The generated gateway client makes no null promises: our code must check its values.
+        option("NullAway:UnannotatedSubPackages", "lab.aiharness.gateway.client")
     }
 }
 

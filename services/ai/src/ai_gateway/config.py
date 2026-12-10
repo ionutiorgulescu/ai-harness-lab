@@ -11,9 +11,9 @@ Same rules as every service in this repository:
 """
 
 import logging
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, HttpUrl, ValidationError
+from pydantic import Field, FilePath, HttpUrl, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Port = Annotated[int, Field(ge=1, le=65_535)]
@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     ai_gateway_host: str = Field(default="127.0.0.1", min_length=1)
     ai_gateway_port: Port = 8100
 
+    # ollama: the real models. fake: replies played from AI_FAKE_SCRIPT, for other services'
+    # end-to-end tests (see providers/fake_script.py).
+    ai_provider: Literal["ollama", "fake"] = "ollama"
+    ai_fake_script: FilePath | None = None
+
     ollama_base_url: HttpUrl = HttpUrl("http://127.0.0.1:11434")
     ollama_model: str = Field(default="qwen3:8b", min_length=1)
     # Generous: the 27B eval model can take minutes on its first call (ADR 0007).
@@ -61,6 +66,12 @@ class Settings(BaseSettings):
     ollama_keep_alive_seconds: int = Field(default=1_800, ge=-1)
     # Load the default model in the background at start-up, so the first call isn't slow.
     ollama_warm_up: bool = True
+
+    @model_validator(mode="after")
+    def _fake_needs_a_script(self) -> Self:
+        if self.ai_provider == "fake" and self.ai_fake_script is None:
+            raise ValueError("AI_FAKE_SCRIPT is required when AI_PROVIDER is fake")
+        return self
 
     @property
     def python_log_level(self) -> int:

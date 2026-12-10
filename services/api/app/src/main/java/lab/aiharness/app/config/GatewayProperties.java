@@ -1,5 +1,7 @@
 package lab.aiharness.app.config;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Duration;
@@ -15,6 +17,8 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param baseUrl the gateway's base URL, e.g. {@code http://127.0.0.1:8100}
  * @param timeout how long one gateway call may take
+ * @param retries how often to repeat a call that failed quickly (gateway or model unavailable)
+ * @param retryBackoff the wait before the first retry; it doubles for each further one
  */
 @ConfigurationProperties("harness.gateway")
 @Validated
@@ -22,4 +26,6 @@ public record GatewayProperties(
         @NotNull @Pattern(regexp = "https?://[^/\\s]+/?", message = "must be http(s)://host[:port]")
         String baseUrl,
 
-        @NotNull @DurationMin(seconds = 1) Duration timeout) {}
+        @NotNull @DurationMin(seconds = 1) Duration timeout,
+        @Min(0) @Max(5) int retries,
+        @NotNull Duration retryBackoff) {}

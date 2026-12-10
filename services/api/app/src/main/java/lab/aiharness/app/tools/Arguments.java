@@ -1,0 +1,62 @@
+package lab.aiharness.app.tools;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
+import lab.aiharness.core.json.Json;
+import lab.aiharness.core.json.JsonNumber;
+import lab.aiharness.core.json.JsonObject;
+import lab.aiharness.core.json.JsonString;
+
+/**
+ * Reads a tool call's arguments. The gateway has already checked them against the tool's
+ * schema; these checks catch what a schema can't (a date that doesn't exist) and keep a tool
+ * safe if a call ever arrives unchecked.
+ */
+final class Arguments {
+
+    private final JsonObject values;
+
+    Arguments(JsonObject values) {
+        this.values = values;
+    }
+
+    String string(String name) {
+        Json value = values.get(name).orElseThrow(() -> new ToolProblem("'" + name + "' is required."));
+        if (!(value instanceof JsonString text) || text.value().isBlank()) {
+            throw new ToolProblem("'" + name + "' must be a non-empty string.");
+        }
+        return text.value().strip();
+    }
+
+    /** A ticker symbol, upper-cased: the model may write "aapl". */
+    String symbol() {
+        return string("symbol").toUpperCase(Locale.ROOT);
+    }
+
+    LocalDate date(String name) {
+        String text = string(name);
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new ToolProblem("'" + name + "' must be a date like 2023-01-31, not '" + text + "'.");
+        }
+    }
+
+    int integer(String name, int fallback, int min, int max) {
+        Json value = values.get(name).orElse(null);
+        if (value == null) {
+            return fallback;
+        }
+        if (value instanceof JsonNumber number) {
+            BigDecimal n = number.value();
+            if (n.stripTrailingZeros().scale() <= 0
+                    && n.compareTo(BigDecimal.valueOf(min)) >= 0
+                    && n.compareTo(BigDecimal.valueOf(max)) <= 0) {
+                return n.intValueExact();
+            }
+        }
+        throw new ToolProblem("'" + name + "' must be a whole number from " + min + " to " + max + ".");
+    }
+}

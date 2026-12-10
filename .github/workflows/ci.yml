@@ -143,10 +143,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t api:ci services/api
-      - name: Start the container and wait until its health check passes
+      - run: docker build --build-context contracts=contracts -t api:ci services/api
+      # The service applies its migrations at start-up and its health includes the database, so
+      # the smoke test needs a Postgres: the same image as infra/docker-compose.yml.
+      - name: Start Postgres and the container, and wait until its health check passes
         run: |
-          docker run -d --name api api:ci
+          docker network create smoke
+          docker run -d --name postgres --network smoke \
+            -e POSTGRES_USER=harness -e POSTGRES_PASSWORD=harness -e POSTGRES_DB=harness \
+            postgres:18.7-alpine
+          until docker exec postgres pg_isready -U harness -d harness -q; do sleep 1; done
+          docker run -d --name api --network smoke -e POSTGRES_HOST=postgres -e POSTGRES_PORT=5432 api:ci
           for _ in $(seq 1 60); do
             status=$(docker inspect -f '{{.State.Health.Status}}' api)
             [ "$status" = healthy ] && exit 0
@@ -154,6 +161,28 @@ jobs:
           done
           docker logs api
           exit 1
+
+  e2e:
+    name: End to end — Java service through the Python gateway (scripted) to Postgres
+    needs: changes
+    if: >-
+      github.event_name == 'push' || needs.changes.outputs.java == 'true' ||
+      needs.changes.outputs.ai == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # Builds the gateway image (services/ai), then runs the e2e-tagged tests with
+      # Testcontainers: POST /runs, the real gateway playing a script, the tools, Postgres.
+      - run: ./gradlew :app:endToEndTest
 
   ai:
     name: Python gateway — lint, types, import rules, tests
@@ -245,7 +274,8 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [changes, format, typescript, java, java-image, ai, ai-image, infra, commitlint, secrets]
+    needs:
+      [changes, format, typescript, java, java-image, e2e, ai, ai-image, infra, commitlint, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

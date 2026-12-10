@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     repositories { mavenCentral() }
 }
 
-include("core", "app")
+include("core", "gateway-client", "app")

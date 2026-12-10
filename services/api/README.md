@@ -5,10 +5,26 @@ model gateway ([`services/ai`](../ai)) for every model step. See
 [ADR 0008](../../docs/adr/0008-service-split.md) for its role and
 [ADR 0012](../../docs/adr/0012-java-service-foundations.md) for how it is built.
 
-| Module | Contents                                                       |
-| ------ | -------------------------------------------------------------- |
-| `core` | Agent loop, tool contract, policy: plain Java, no framework    |
-| `app`  | Spring Boot: HTTP API, persistence, adapters (depends on core) |
+| Module           | Contents                                                                      |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `core`           | Agent loop, tool contract, policy: plain Java, no framework                   |
+| `gateway-client` | HTTP client for the Python gateway, generated at build time from the contract |
+| `app`            | Spring Boot: HTTP API, persistence, adapters (depends on core and the client) |
+
+### Inside `core`
+
+| Package        | Contents                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `json`         | Immutable JSON values (`Json` and its six kinds) and a writer; parsing JSON text happens in `app`                     |
+| `conversation` | `Message` (system, user, assistant, tool) and `ToolCall`, mirroring the gateway contract                              |
+| `gateway`      | The `ModelGateway` port: request, reply, invalid tool calls, and failure kinds that say what is retryable             |
+| `tool`         | The `Tool` contract: `ToolSpec` (name, description, JSON Schema), `ToolResult`, and a `Toolbox`                       |
+| `prompt`       | `SystemPrompt`: versioned prompts in `resources/prompts/<name>-v<n>.md`, never edited once used                       |
+| `loop`         | `AgentLoop` (ReAct): runs tool calls, feeds errors back as observations, stops at an answer or a limit (`LoopLimits`) |
+
+Every type is a record or a sealed interface and checks its own rules when it is built, so an
+invalid value can't exist (a tool name the gateway would reject fails at start-up, not on the
+first model call).
 
 ## Prerequisites
 
@@ -32,7 +48,13 @@ cd services/api
 ./gradlew build          # check, then package every module
 ./gradlew :core:test --tests '*RunIdTest'   # one test class
 ./gradlew :app:bootRun   # start the service on http://127.0.0.1:8090
+./gradlew :app:importMarketData              # load fixtures/data into Postgres (pnpm data:import)
+./gradlew :app:importMarketData -Pdir=<folder>
+./gradlew :app:endToEndTest                  # Java → Python gateway image (scripted) → Postgres
 ```
+
+The service and the import need Postgres (`pnpm infra:up` from the root). The tests need
+Docker instead: they start their own Postgres with [Testcontainers](https://testcontainers.com).
 
 `bootRun` starts it with JDK 25 whatever `JAVA_HOME` says. The packaged jar
 (`app/build/libs/app.jar`, from `build`) needs JDK 25's `java`:
@@ -41,7 +63,7 @@ cd services/api
 ## Docker
 
 ```bash
-docker build -t api services/api
+docker build --build-context contracts=contracts -t api services/api
 docker run --rm -p 127.0.0.1:8090:8090 \
   -e AI_GATEWAY_HOST=host.docker.internal api
 ```
@@ -62,12 +84,120 @@ flight finish first.
   gateway, the database) is written as plain blocking code and still scales.
 - **Configuration:** [`application.yaml`](app/src/main/resources/application.yaml) reads the
   variables in the repository's [`.env.example`](../../.env.example): `API_HOST`, `API_PORT`,
-  `LOG_LEVEL`, `LOG_FORMAT`, `AI_GATEWAY_HOST`, `AI_GATEWAY_PORT`. Typed settings are records
+  `LOG_LEVEL`, `LOG_FORMAT`, `AI_GATEWAY_HOST`, `AI_GATEWAY_PORT`, and the `POSTGRES_*` ones. Typed settings are records
   annotated `@ConfigurationProperties` and validated at start-up. An invalid value stops the
   service before it serves anything, naming the property, the value and where it came from.
 - **Logs:** like the Python gateway, `LOG_FORMAT=auto` (the default) writes one JSON object per
   line ([Elastic Common Schema](https://www.elastic.co/docs/reference/ecs)) unless the output is
   a terminal; `json` and `console` force one or the other.
+
+## Market data
+
+Snapshot files (`fixtures/data/<SYMBOL>.json`, [ADR 0004](../../docs/adr/0004-market-data-snapshot.md))
+are loaded into Postgres by
+[`MarketDataImporter`](app/src/main/java/lab/aiharness/app/marketdata/MarketDataImporter.java):
+
+1. **Check:** each file against [`market-snapshot.schema.json`](../../contracts/market-snapshot.schema.json),
+   the schema the TypeScript snapshot script writes with (Java's ajv:
+   [networknt json-schema-validator](https://github.com/networknt/json-schema-validator)). A file
+   that fails is reported with JSON Pointers to each problem (`/prices/bars/1/date: ...`) and
+   skipped; the others still load, and the command exits with an error.
+2. **Store:** one transaction per ticker deletes its old rows and inserts the new ones, so
+   importing again gives the same tables.
+
+The tables come from Flyway migrations in
+[`db/migration`](app/src/main/resources/db/migration), applied at start-up (ADR 0009): versioned,
+forward-only SQL files, never edited once applied. Amounts are `numeric` and `BigDecimal` all
+the way from the file, so a return computed in SQL keeps every digit.
+
+| Table                  | One row per                                      |
+| ---------------------- | ------------------------------------------------ |
+| `securities`           | ticker: profile, last quote, key stats (`jsonb`) |
+| `daily_prices`         | ticker and trading day (`adj_close` for returns) |
+| `dividends`, `splits`  | ticker and date                                  |
+| `financial_statements` | ticker, annual or quarterly, period end          |
+| `news`                 | ticker and article                               |
+
+## Runs
+
+`POST /runs` asks the research agent a question. The response comes when the run ends, with
+the answer and every step: what the model said, which tools it called with which arguments,
+and what came back. Durable runs (stored, resumable, streamed) come in block 4.1.
+
+```bash
+curl -s localhost:8090/runs -H 'Content-Type: application/json' \
+  -d '{"question": "What was AAPL'"'"'s total return in 2023?"}'
+```
+
+```json
+{"id": "…", "outcome": "answered", "answer": "…",
+ "steps": [{"number": 1, "model": "qwen3:8b", "content": "", "finishReason": "TOOL_CALLS",
+            "toolCalls": [{"tool": "get_prices", "arguments": {…}, "status": "SUCCEEDED",
+                           "observation": "{…}", "elapsedMs": 9}], "usage": {…}}, …],
+ "usage": {"promptTokens": 3120, "completionTokens": 210}}
+```
+
+A run that hits a limit (`harness.agent.*`: steps, token budget, time, repeated calls) is
+still a 200, with `"outcome": "stopped"` and a `stopReason`; the request itself worked. A
+blank or over-long question is a 400 problem response.
+
+**Tests.** [`RunControllerTest`](app/src/test/java/lab/aiharness/app/runs/RunControllerTest.java)
+replaces the gateway with a scripted model in the same JVM.
+[`EndToEndTest`](app/src/test/java/lab/aiharness/app/runs/EndToEndTest.java) replaces nothing
+on the Java side: it runs the Python gateway's real image in scripted mode
+([`AI_PROVIDER=fake`](../ai/README.md)) and checks that a valid call reaches Postgres, a
+repaired argument (`"limit": "1"` → `1`) is executed, and a call missing an argument is
+rejected by Python and fed back to the model. It has its own Gradle task and CI job because
+it builds a Docker image.
+
+## Market tools
+
+The research agent's tools ([`app/.../tools`](app/src/main/java/lab/aiharness/app/tools)) implement
+core's `Tool` contract over the market-data tables. All are read-only.
+
+| Tool             | Arguments                           | Returns                                             |
+| ---------------- | ----------------------------------- | --------------------------------------------------- |
+| `list_tickers`   |                                     | Symbol, name, type and sector of every ticker       |
+| `get_profile`    | `symbol`                            | Name, sector, industry, country, employees, summary |
+| `get_quote`      | `symbol`                            | Last price, previous close, time of the quote       |
+| `get_key_stats`  | `symbol`                            | Valuation and profitability figures                 |
+| `get_prices`     | `symbol`, `from`, `to`              | A summary (returns, high, low) and bars             |
+| `get_financials` | `symbol`, `period`                  | Statements, newest first; missing lines left out    |
+| `get_news`       | `symbol`, `limit` (1–10, default 5) | Headlines, labelled as untrusted third-party text   |
+
+- **Computed, not left to the model.** `get_prices` returns the price change and the total
+  return (dividends included, from `adj_close`) instead of asking the model to do arithmetic
+  over hundreds of numbers. A period is measured from the last close before `from`, so
+  2023-01-01 to 2023-12-31 is the whole of 2023. Bars are daily up to 3 months, weekly up to
+  2 years, monthly beyond, so a result stays a few KB.
+- **Mistakes are answers.** An unknown ticker, an impossible date or `from` after `to` comes
+  back as a failure that says how to fix it (`Unknown ticker 'APPL'. Call list_tickers…`). The
+  agent loop feeds it to the model like any result. Only a bug throws.
+- **Shown to read.** Prices are rounded to cents for display; every calculation uses the
+  stored value.
+
+## Calling the model gateway
+
+`core` only knows the `ModelGateway` port. `app` implements it in
+[`HttpModelGateway`](app/src/main/java/lab/aiharness/app/gateway/HttpModelGateway.java), on top
+of the client that [openapi-generator](https://openapi-generator.tech) writes from
+[`contracts/ai-gateway.openapi.yaml`](../../contracts/ai-gateway.openapi.yaml) on every build
+(like generating a typed fetch client from an OpenAPI file in TypeScript). The generated code
+is never committed and isn't held to our gates; the adapter around it is.
+
+- **Mapping:** [`WireMapping`](app/src/main/java/lab/aiharness/app/gateway/WireMapping.java)
+  turns core's types into the contract's and back. A contract change that breaks it is a
+  compile error, not a runtime surprise.
+- **Failures:** the problem response's `type` (`urn:ai-gateway:problem:<slug>`, RFC 9457)
+  picks the `ModelGatewayException` kind; a response that isn't a problem is judged by its
+  HTTP status; a refused connection is `GATEWAY_UNREACHABLE`, a call slower than
+  `harness.gateway.timeout` is `MODEL_TIMEOUT`.
+- **Retries:** only failures that come back quickly (gateway unreachable, model unavailable),
+  `harness.gateway.retries` times, waiting `retry-backoff` and doubling it each time. A timeout
+  is never retried: it has already used the whole time limit.
+- **Tests:** [`HttpModelGatewayTest`](app/src/test/java/lab/aiharness/app/gateway/HttpModelGatewayTest.java)
+  runs the adapter over real HTTP against [WireMock](https://wiremock.org), a fake gateway
+  (like `nock` or `msw`).
 
 ## Quality gates
 
@@ -93,7 +223,8 @@ constructor injection, validated record settings, and logging through the logger
 **Null safety.** In our packages every type is non-null by default. A value that may be
 absent is marked with JSpecify's `@Nullable` (`org.jspecify.annotations.Nullable`), and
 NullAway checks every use at compile time, like `T | null` in TypeScript. Tests are exempt,
-so they can pass `null` to check the guards.
+so they can pass `null` to check the guards. The generated client makes no promises, so
+NullAway treats its values as possibly `null` and the adapter checks the ones it needs.
 
 ## Build layout
 
