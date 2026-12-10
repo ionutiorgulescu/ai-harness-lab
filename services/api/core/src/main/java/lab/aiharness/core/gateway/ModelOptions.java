@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 public record ModelOptions(
         @Nullable Double temperature,
         @Nullable Integer maxTokens,
-        @Nullable Long seed,
+        @Nullable Integer seed,
         boolean think) {
 
     public static final ModelOptions DEFAULTS = new ModelOptions(null, null, null, false);

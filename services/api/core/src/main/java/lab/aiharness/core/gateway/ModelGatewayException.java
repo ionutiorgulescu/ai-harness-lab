@@ -30,7 +30,8 @@ public final class ModelGatewayException extends RuntimeException {
     public enum Kind {
         MODEL_NOT_FOUND(false),
         MODEL_UNAVAILABLE(true),
-        MODEL_TIMEOUT(true),
+        // A timeout has already used the whole time limit; retrying would overrun the run's own.
+        MODEL_TIMEOUT(false),
         MODEL_ERROR(false),
         CONTEXT_OVERFLOW(false),
         INVALID_REQUEST(false),
@@ -42,7 +43,7 @@ public final class ModelGatewayException extends RuntimeException {
             this.retryable = retryable;
         }
 
-        /** Whether the same request may succeed if sent again later. */
+        /** Whether sending the same request again soon is worth it: failures that come back quickly. */
         public boolean retryable() {
             return retryable;
         }

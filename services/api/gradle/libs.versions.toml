@@ -13,12 +13,16 @@ nullaway = "0.14.4"
 jspecify = "1.0.1"
 spring-boot = "4.2.0"
 archunit = "1.5.1"
+openapi-generator = "7.27.0"
+wiremock = "3.13.2"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" } # version from the BOM
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
+# A fake HTTP server for adapter tests. Standalone: bundles its own Jetty, so it never clashes with ours.
+wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 
@@ -28,6 +32,9 @@ spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-st
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
 spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+spring-web = { module = "org.springframework:spring-web" } # RestClient, for the generated client
+jackson-databind = { module = "tools.jackson.core:jackson-databind" } # Jackson 3
+jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api" }
 
 # Checkers that run inside javac (configured in build-logic)
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
@@ -39,3 +46,4 @@ errorprone-gradle-plugin = { module = "net.ltgt.gradle:gradle-errorprone-plugin"
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }

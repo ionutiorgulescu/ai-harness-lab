@@ -6,6 +6,7 @@ plugins {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":gateway-client")) // generated from the contract
 
     implementation(platform(libs.spring.boot.bom)) // one place sets every Spring version
     implementation(libs.spring.boot.starter.webmvc) // HTTP server (Tomcat) + Spring MVC
@@ -14,4 +15,5 @@ dependencies {
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.archunit)
+    testImplementation(libs.wiremock)
 }

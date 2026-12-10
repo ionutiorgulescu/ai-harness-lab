@@ -38,3 +38,7 @@ harness:
     # Longer than the gateway's own model timeout (OLLAMA_TIMEOUT_SECONDS, 300 s), so the gateway
     # reports a model timeout before this call gives up.
     timeout: 330s
+    # A call that fails quickly (gateway down, model still loading) is tried again: after 0.5 s,
+    # then 1 s. A timeout is never retried: it has already used the whole time limit.
+    retries: 2
+    retry-backoff: 500ms

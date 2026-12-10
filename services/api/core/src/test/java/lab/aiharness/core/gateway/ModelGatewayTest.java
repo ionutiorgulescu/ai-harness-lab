@@ -57,7 +57,7 @@ class ModelGatewayTest {
     @Test
     void only_transient_failures_are_worth_retrying() {
         assertThat(List.of(Kind.values()).stream().filter(Kind::retryable))
-                .containsExactly(Kind.MODEL_UNAVAILABLE, Kind.MODEL_TIMEOUT, Kind.GATEWAY_UNREACHABLE);
+                .containsExactly(Kind.MODEL_UNAVAILABLE, Kind.GATEWAY_UNREACHABLE);
         assertThat(new ModelGatewayException(Kind.MODEL_TIMEOUT, "slow").kind()).isEqualTo(Kind.MODEL_TIMEOUT);
     }
 }

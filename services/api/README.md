@@ -5,10 +5,11 @@ model gateway ([`services/ai`](../ai)) for every model step. See
 [ADR 0008](../../docs/adr/0008-service-split.md) for its role and
 [ADR 0012](../../docs/adr/0012-java-service-foundations.md) for how it is built.
 
-| Module | Contents                                                       |
-| ------ | -------------------------------------------------------------- |
-| `core` | Agent loop, tool contract, policy: plain Java, no framework    |
-| `app`  | Spring Boot: HTTP API, persistence, adapters (depends on core) |
+| Module           | Contents                                                                      |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `core`           | Agent loop, tool contract, policy: plain Java, no framework                   |
+| `gateway-client` | HTTP client for the Python gateway, generated at build time from the contract |
+| `app`            | Spring Boot: HTTP API, persistence, adapters (depends on core and the client) |
 
 ### Inside `core`
 
@@ -56,7 +57,7 @@ cd services/api
 ## Docker
 
 ```bash
-docker build -t api services/api
+docker build --build-context contracts=contracts -t api services/api
 docker run --rm -p 127.0.0.1:8090:8090 \
   -e AI_GATEWAY_HOST=host.docker.internal api
 ```
@@ -84,6 +85,29 @@ flight finish first.
   line ([Elastic Common Schema](https://www.elastic.co/docs/reference/ecs)) unless the output is
   a terminal; `json` and `console` force one or the other.
 
+## Calling the model gateway
+
+`core` only knows the `ModelGateway` port. `app` implements it in
+[`HttpModelGateway`](app/src/main/java/lab/aiharness/app/gateway/HttpModelGateway.java), on top
+of the client that [openapi-generator](https://openapi-generator.tech) writes from
+[`contracts/ai-gateway.openapi.yaml`](../../contracts/ai-gateway.openapi.yaml) on every build
+(like generating a typed fetch client from an OpenAPI file in TypeScript). The generated code
+is never committed and isn't held to our gates; the adapter around it is.
+
+- **Mapping:** [`WireMapping`](app/src/main/java/lab/aiharness/app/gateway/WireMapping.java)
+  turns core's types into the contract's and back. A contract change that breaks it is a
+  compile error, not a runtime surprise.
+- **Failures:** the problem response's `type` (`urn:ai-gateway:problem:<slug>`, RFC 9457)
+  picks the `ModelGatewayException` kind; a response that isn't a problem is judged by its
+  HTTP status; a refused connection is `GATEWAY_UNREACHABLE`, a call slower than
+  `harness.gateway.timeout` is `MODEL_TIMEOUT`.
+- **Retries:** only failures that come back quickly (gateway unreachable, model unavailable),
+  `harness.gateway.retries` times, waiting `retry-backoff` and doubling it each time. A timeout
+  is never retried: it has already used the whole time limit.
+- **Tests:** [`HttpModelGatewayTest`](app/src/test/java/lab/aiharness/app/gateway/HttpModelGatewayTest.java)
+  runs the adapter over real HTTP against [WireMock](https://wiremock.org), a fake gateway
+  (like `nock` or `msw`).
+
 ## Quality gates
 
 All run inside `./gradlew check`, configured once in
@@ -108,7 +132,8 @@ constructor injection, validated record settings, and logging through the logger
 **Null safety.** In our packages every type is non-null by default. A value that may be
 absent is marked with JSpecify's `@Nullable` (`org.jspecify.annotations.Nullable`), and
 NullAway checks every use at compile time, like `T | null` in TypeScript. Tests are exempt,
-so they can pass `null` to check the guards.
+so they can pass `null` to check the guards. The generated client makes no promises, so
+NullAway treats its values as possibly `null` and the adapter checks the ones it needs.
 
 ## Build layout
 
