@@ -34,12 +34,12 @@ describe('a run, live', () => {
 
     act(() => {
       stream().open();
-      EVENTS.slice(0, 3).forEach((event) => {
+      EVENTS.slice(0, 5).forEach((event) => {
         stream().emit(event);
       });
     });
     const feed = screen.getByRole('complementary', { name: 'Event stream' });
-    expect(within(feed).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(feed).getAllByRole('listitem')).toHaveLength(5);
     expect(within(feed).getByText('get_risk_stats · SUCCEEDED · 11 ms')).toBeInTheDocument();
     expect(feed).toHaveTextContent('live');
 
@@ -49,7 +49,7 @@ describe('a run, live', () => {
       answer: 'KO fell **16.66%** at worst in 2022.',
     });
     act(() => {
-      EVENTS.slice(3).forEach((event) => {
+      EVENTS.slice(5).forEach((event) => {
         stream().emit(event);
       });
     });

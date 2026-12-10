@@ -27,6 +27,7 @@
   font-size: 15px;
   line-height: 1.5;
   padding: 8px 10px;
+  border-radius: 10px; /* the focus ring follows it, inside the box's own rounded corners */
   field-sizing: content;
   max-height: 160px;
 }

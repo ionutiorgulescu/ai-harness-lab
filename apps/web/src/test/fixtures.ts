@@ -26,6 +26,12 @@ export const EVENTS: RunEvent[] = [
   },
   {
     seq: 2,
+    type: 'model.started',
+    createdAt: at(120),
+    data: { step: 1, worker: '97327-a1b2c3d4', attempt: 1 },
+  },
+  {
+    seq: 3,
     type: 'model.replied',
     createdAt: at(5200),
     data: {
@@ -35,17 +41,35 @@ export const EVENTS: RunEvent[] = [
       toolCalls: 1,
       promptTokens: 1551,
       completionTokens: 52,
-      ms: 5143,
+      ms: 5070,
     },
   },
   {
-    seq: 3,
+    seq: 4,
+    type: 'tool.started',
+    createdAt: at(5215),
+    data: {
+      step: 1,
+      callId: 'call_1',
+      tool: 'get_risk_stats',
+      worker: '97327-a1b2c3d4',
+      attempt: 1,
+    },
+  },
+  {
+    seq: 5,
     type: 'tool.finished',
     createdAt: at(5230),
     data: { step: 1, callId: 'call_1', tool: 'get_risk_stats', status: 'SUCCEEDED', ms: 11 },
   },
   {
-    seq: 4,
+    seq: 6,
+    type: 'model.started',
+    createdAt: at(5240),
+    data: { step: 2, worker: '97327-a1b2c3d4', attempt: 1 },
+  },
+  {
+    seq: 7,
     type: 'model.replied',
     createdAt: at(7960),
     data: {
@@ -55,14 +79,25 @@ export const EVENTS: RunEvent[] = [
       toolCalls: 0,
       promptTokens: 1805,
       completionTokens: 99,
-      ms: 2717,
+      ms: 2710,
     },
   },
   {
-    seq: 5,
+    seq: 8,
     type: 'run.finished',
     createdAt: at(7970),
     data: { status: 'answered', steps: 2, tokens: 3507, activeMs: 7870 },
+  },
+];
+
+/** The same run, killed during its second model call: another process starts it again. */
+export const KILLED: RunEvent[] = [
+  ...EVENTS.slice(0, 6),
+  {
+    seq: 7,
+    type: 'model.started',
+    createdAt: at(21_000),
+    data: { step: 2, worker: '97404-e5f6a7b8', attempt: 2 },
   },
 ];
 

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useParams } from 'react-router';
 import { cancelRun, getRun } from '../api/client';
+import { SystemMap } from '../map/SystemMap';
+import { REPLAY_SPEED, useReplay } from '../map/useReplay';
 import type { Run } from '../api/types';
 import ui from '../ui/ui.module.css';
 import { Conversation } from './Conversation';
@@ -27,6 +29,7 @@ function RunConsole({ runId }: { runId: string }) {
   const { events, connection } = useRunEvents(runId);
   const running = run.data?.status === 'queued' || run.data?.status === 'running';
   const now = useNow(running);
+  const replay = useReplay(events);
 
   useEffect(() => {
     thread.add(runId); // a run opened by its URL joins the conversation too
@@ -93,6 +96,24 @@ function RunConsole({ runId }: { runId: string }) {
         }
       />
       <div className={layout.main}>
+        <SystemMap
+          key={replay.round}
+          events={replay.events}
+          replay={replay.replaying}
+          action={
+            !running &&
+            events.length > 0 && (
+              <button
+                type="button"
+                className={ui.button}
+                disabled={replay.replaying}
+                onClick={replay.start}
+              >
+                ⟲ REPLAY ×{REPLAY_SPEED}
+              </button>
+            )
+          }
+        />
         <Conversation runIds={thread.runIds} activeId={runId} />
         <Timeline events={events} startedAt={run.data.createdAt} now={now} running={running} />
       </div>

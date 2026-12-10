@@ -353,7 +353,9 @@ components:
       description: One thing that happened in a run. `type` says which, and the shape of `data`.
       oneOf:
         - $ref: '#/components/schemas/RunCreatedEvent'
+        - $ref: '#/components/schemas/ModelStartedEvent'
         - $ref: '#/components/schemas/ModelRepliedEvent'
+        - $ref: '#/components/schemas/ToolStartedEvent'
         - $ref: '#/components/schemas/ToolFinishedEvent'
         - $ref: '#/components/schemas/RunFinishedEvent'
         - $ref: '#/components/schemas/RunCancelledEvent'
@@ -362,7 +364,9 @@ components:
         propertyName: type
         mapping:
           run.created: '#/components/schemas/RunCreatedEvent'
+          model.started: '#/components/schemas/ModelStartedEvent'
           model.replied: '#/components/schemas/ModelRepliedEvent'
+          tool.started: '#/components/schemas/ToolStartedEvent'
           tool.finished: '#/components/schemas/ToolFinishedEvent'
           run.finished: '#/components/schemas/RunFinishedEvent'
           run.cancelled: '#/components/schemas/RunCancelledEvent'
@@ -392,6 +396,28 @@ components:
               const: run.created
             data:
               $ref: '#/components/schemas/RunCreatedData'
+
+    ModelStartedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: model.started
+            data:
+              $ref: '#/components/schemas/ModelStartedData'
+
+    ToolStartedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: tool.started
+            data:
+              $ref: '#/components/schemas/ToolStartedData'
 
     ModelRepliedEvent:
       allOf:
@@ -460,6 +486,48 @@ components:
           type: integer
           minimum: 0
           description: How many tools the agent was given.
+
+    Worker:
+      type: string
+      description: |
+        The worker that does the piece: `<process id>-<random>`. A different process id from the
+        last piece's means another process took the run over (after a crash, say).
+      example: 97327-a1b2c3d4
+
+    Attempt:
+      type: integer
+      minimum: 1
+      description: Which try this is; above 1, an earlier try died or failed.
+
+    ModelStartedData:
+      type: object
+      description: A worker is about to call the model for this step.
+      required: [step, worker, attempt]
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        worker:
+          $ref: '#/components/schemas/Worker'
+        attempt:
+          $ref: '#/components/schemas/Attempt'
+
+    ToolStartedData:
+      type: object
+      description: A worker is about to run this tool call.
+      required: [step, callId, tool, worker, attempt]
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        callId:
+          type: string
+        tool:
+          type: string
+        worker:
+          $ref: '#/components/schemas/Worker'
+        attempt:
+          $ref: '#/components/schemas/Attempt'
 
     ModelRepliedData:
       type: object

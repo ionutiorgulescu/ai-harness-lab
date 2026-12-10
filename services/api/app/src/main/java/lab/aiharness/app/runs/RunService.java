@@ -20,6 +20,7 @@ import lab.aiharness.app.runs.RunStore.IdempotencyKey;
 import lab.aiharness.app.runs.RunStore.StoredRun;
 import lab.aiharness.core.gateway.ModelOptions;
 import lab.aiharness.core.loop.AgentLoop;
+import lab.aiharness.core.loop.NextPiece;
 import lab.aiharness.core.loop.RunRequest;
 import lab.aiharness.core.loop.RunState;
 import lab.aiharness.core.prompt.SystemPrompt;
@@ -192,14 +193,21 @@ public class RunService {
      * {@code harness.worker.max-attempts} tries the run is failed.
      */
     void work(Job job, String workerId) {
-        Optional<StoredRun> found = store.find(job.runId());
-        if (found.isEmpty() || found.get().status().isFinal()) {
+        Optional<StoredRun> stored = store.find(job.runId());
+        if (stored.isEmpty() || stored.get().status().isFinal()) {
             queue.remove(job.runId()); // nothing left to do: a leftover job
             return;
         }
-        StoredRun run = found.get();
+        StoredRun found = stored.get();
         if (job.attempt() > worker.maxAttempts()) {
-            giveUp(run, job.attempt() - 1); // the earlier tries' workers died before saving
+            giveUp(found, job.attempt() - 1); // the earlier tries' workers died before saving
+            return;
+        }
+        StoredRun run;
+        try {
+            run = announce(found, job, workerId);
+        } catch (StaleRunException e) {
+            log.info("Run {} changed before its next piece started; the piece is skipped", found.id());
             return;
         }
         Instant started = clock.instant();
@@ -244,6 +252,22 @@ public class RunService {
         } catch (RuntimeException e) {
             failed(run, job, workerId, e);
         }
+    }
+
+    /**
+     * Saves which piece is about to run, by which worker, on which try ({@code model.started} or
+     * {@code tool.started}), so watchers see the work while it happens, not only after. The run
+     * becomes {@code running}. Returns the run as saved: the piece's own save checks that version.
+     *
+     * @throws StaleRunException if the run changed since it was read (cancelled, say)
+     */
+    private StoredRun announce(StoredRun run, Job job, String workerId) {
+        return store.save(
+                run,
+                RunStatus.RUNNING,
+                run.state(),
+                clock.instant(),
+                List.of(RunEvents.started(NextPiece.of(run.state()), workerId, job.attempt())));
     }
 
     /** This try failed: try again later, or, if it was the last try, fail the run. */

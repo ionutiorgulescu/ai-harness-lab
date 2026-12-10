@@ -107,7 +107,21 @@ class RunServiceTest {
         assertThat(stored(run.id()).status()).isEqualTo(RunStatus.ANSWERED);
         assertThat(queue.claim("a", LEASE)).isEmpty(); // nothing left to do
         assertThat(eventTypes(run.id()))
-                .containsExactly("run.created", "model.replied", "tool.finished", "model.replied", "run.finished");
+                .containsExactly(
+                        "run.created",
+                        "model.started",
+                        "model.replied",
+                        "tool.started",
+                        "tool.finished",
+                        "model.started",
+                        "model.replied",
+                        "run.finished");
+        // Each piece is announced before it runs: which piece, by which worker, on which try.
+        RunEvent toolStarted = runs.events(run.id()).get(3);
+        assertThat(toolStarted.data().get("tool")).contains(Json.of("list_tickers"));
+        assertThat(toolStarted.data().get("callId")).contains(Json.of("call_1"));
+        assertThat(toolStarted.data().get("worker")).contains(Json.of("a"));
+        assertThat(toolStarted.data().get("attempt")).contains(Json.of(1));
     }
 
     @Test
@@ -122,6 +136,13 @@ class RunServiceTest {
         claimAndWork("b");
 
         assertThat(retried.attempt()).isEqualTo(2);
+        // a died before announcing the tool call; b announced it, on the second try.
+        List<RunEvent> toolStarted = runs.events(id).stream()
+                .filter(event -> event.type().equals("tool.started"))
+                .toList();
+        assertThat(toolStarted).hasSize(1);
+        assertThat(toolStarted.getFirst().data().get("worker")).contains(Json.of("b"));
+        assertThat(toolStarted.getFirst().data().get("attempt")).contains(Json.of(2));
         StoredRun run = stored(id);
         assertThat(run.status()).isEqualTo(RunStatus.ANSWERED);
         assertThat(model.calls).hasValue(2); // the first reply was not asked for again
@@ -175,6 +196,7 @@ class RunServiceTest {
         };
         Thread worker = Thread.ofVirtual().start(() -> claimAndWork("a"));
         assertThat(inModelCall.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(stored(id).status()).isEqualTo(RunStatus.RUNNING); // announced before the call
 
         StoredRun cancelled = runs.cancel(id).orElseThrow();
         release.countDown(); // the model replies after all; the worker tries to save
@@ -184,7 +206,7 @@ class RunServiceTest {
         assertThat(stored(id).status()).isEqualTo(RunStatus.CANCELLED);
         assertThat(stored(id).state().steps()).isEmpty(); // the late reply was not saved
         assertThat(stored(id).state().current()).isNull();
-        assertThat(eventTypes(id)).containsExactly("run.created", "run.cancelled");
+        assertThat(eventTypes(id)).containsExactly("run.created", "model.started", "run.cancelled");
         assertThat(hasJob(id)).isFalse();
     }
 

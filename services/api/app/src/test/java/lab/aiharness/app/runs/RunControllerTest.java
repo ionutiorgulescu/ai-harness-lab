@@ -202,8 +202,15 @@ class RunControllerTest {
                         types.add(event.get("seq") + " " + event.get("type").asString()));
         assertThat(types)
                 .containsExactly(
-                        "1 run.created", "2 model.replied", "3 tool.finished", "4 model.replied", "5 run.finished");
-        JsonNode toolFinished = JSON.readTree(events.body()).get(2).get("data");
+                        "1 run.created",
+                        "2 model.started",
+                        "3 model.replied",
+                        "4 tool.started",
+                        "5 tool.finished",
+                        "6 model.started",
+                        "7 model.replied",
+                        "8 run.finished");
+        JsonNode toolFinished = JSON.readTree(events.body()).get(4).get("data");
         assertThat(toolFinished.get("tool").asString()).isEqualTo("get_quote");
         assertThat(toolFinished.get("status").asString()).isEqualTo("SUCCEEDED");
         assertThat(events.body()).doesNotContain("127.50"); // figures only, not what was said
@@ -332,12 +339,15 @@ class RunControllerTest {
 
         assertThat(stream.statusCode()).isEqualTo(200);
         assertThat(stream.headers().firstValue("content-type").orElseThrow()).startsWith("text/event-stream");
-        assertThat(ids(lines)).containsExactly("1", "2", "3", "4", "5");
+        assertThat(ids(lines)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
         assertThat(lines.stream().filter(line -> line.startsWith("event:")))
                 .containsExactly(
                         "event:run.created",
+                        "event:model.started",
                         "event:model.replied",
+                        "event:tool.started",
                         "event:tool.finished",
+                        "event:model.started",
                         "event:model.replied",
                         "event:run.finished");
         assertThat(lines) // jsonb keeps keys in its own order, so look for the field
@@ -347,7 +357,7 @@ class RunControllerTest {
                 .filter(line -> line.startsWith("data:"))
                 .map(line -> line.substring("data:".length()))
                 .toList();
-        assertThat(data).hasSize(5);
+        assertThat(data).hasSize(8);
         assertThat(JSON.readTree(data.getFirst()).get("seq").asInt()).isEqualTo(1);
         assertThat(JSON.readTree(data.getFirst()).get("type").asString()).isEqualTo("run.created");
         assertThat(JSON.readTree(data.getLast()).has("createdAt")).isTrue();
@@ -363,10 +373,10 @@ class RunControllerTest {
         waitForEnd(id);
 
         List<String> rest = openStream(id, "1").body().toList();
-        List<String> none = openStream(id, "3").body().toList();
+        List<String> none = openStream(id, "4").body().toList();
         HttpResponse<Stream<String>> unknown = openStream(UUID.randomUUID().toString(), null);
 
-        assertThat(ids(rest)).containsExactly("2", "3"); // model.replied, run.finished
+        assertThat(ids(rest)).containsExactly("2", "3", "4"); // model.started, model.replied, run.finished
         assertThat(ids(none)).isEmpty();
         assertThat(unknown.statusCode()).isEqualTo(404);
     }

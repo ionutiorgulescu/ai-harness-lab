@@ -187,8 +187,7 @@ public final class AgentLoop {
         /** The next tool call of the step in progress. */
         private void toolCall(Step step) {
             List<ToolCall> calls = step.reply().toolCalls();
-            int next = step.toolExecutions().size()
-                    - step.reply().invalidToolCalls().size();
+            int next = NextPiece.nextCallIndex(step);
             ToolCall call = calls.get(next);
             List<ToolExecution> executions = new ArrayList<>(step.toolExecutions());
             if (pastDeadline()) {

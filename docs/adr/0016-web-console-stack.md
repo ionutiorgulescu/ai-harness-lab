@@ -44,6 +44,12 @@ web:dev` serves it and forwards `/api/*` to the Java service, so the browser see
 - **CSS Modules and CSS variables**, no UI kit: the console's dark HUD look is our own design
   (`docs/design/run-console-prototype.html`).
 - **Vitest + Testing Library** in jsdom, with a fake `EventSource` and a stubbed `fetch`.
+- **The system map is drawn from events alone.** A pure function maps each event to the wires
+  it really used (a model call through the gateway to Ollama, a save to Postgres, the SSE message
+  to the browser) and to which services are busy. The worker saves a `started` event before each
+  piece, with its process and try, so the map can show work in progress and a takeover after a
+  crash. Packets are SVG moved with `requestAnimationFrame` outside React; with reduced motion,
+  only the busy nodes light up.
 - The model's answer is Markdown, rendered with `react-markdown` without raw HTML, so a reply
   can't inject markup or scripts.
 

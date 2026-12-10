@@ -11,7 +11,8 @@ const LANES: { lane: Lane; name: string }[] = [
 
 /**
  * Where the run's time went: model calls, tool calls and saves on one time axis, from the run's
- * creation. While it runs, the axis grows with the clock and a cursor shows "now".
+ * creation. While it runs, the axis grows with the clock, a cursor shows "now", and the piece in
+ * progress grows with it. A try abandoned by a dead process stays, striped red.
  */
 export function Timeline({
   events,
@@ -24,7 +25,7 @@ export function Timeline({
   now: number;
   running: boolean;
 }) {
-  const bars = spans(events, startedAt);
+  const bars = spans(events, startedAt, running ? now : undefined);
   const lastEvent = Math.max(0, ...bars.map((bar) => bar.to));
   const elapsed = running ? Math.max(lastEvent, now - Date.parse(startedAt)) : lastEvent;
   const total = Math.max(elapsed * 1.05, 1000);
@@ -46,6 +47,7 @@ export function Timeline({
                     key={bar.key}
                     className={styles.span}
                     data-lane={lane}
+                    data-state={bar.state}
                     title={bar.label}
                     style={{ left: pct(bar.from), width: pct(bar.to - bar.from) }}
                   />

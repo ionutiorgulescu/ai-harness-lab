@@ -48,6 +48,10 @@
   color: var(--cyan);
 }
 
+.event[data-tone='start'] .name {
+  color: var(--dim);
+}
+
 .event[data-tone='model'] .name {
   color: var(--violet);
 }

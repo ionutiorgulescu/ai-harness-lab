@@ -185,7 +185,7 @@ export interface components {
         };
         RunEventList: components["schemas"]["RunEvent"][];
         /** @description One thing that happened in a run. `type` says which, and the shape of `data`. */
-        RunEvent: components["schemas"]["RunCreatedEvent"] | components["schemas"]["ModelRepliedEvent"] | components["schemas"]["ToolFinishedEvent"] | components["schemas"]["RunFinishedEvent"] | components["schemas"]["RunCancelledEvent"] | components["schemas"]["RunFailedEvent"];
+        RunEvent: components["schemas"]["RunCreatedEvent"] | components["schemas"]["ModelStartedEvent"] | components["schemas"]["ModelRepliedEvent"] | components["schemas"]["ToolStartedEvent"] | components["schemas"]["ToolFinishedEvent"] | components["schemas"]["RunFinishedEvent"] | components["schemas"]["RunCancelledEvent"] | components["schemas"]["RunFailedEvent"];
         EventBase: {
             /** @description The event's place in the run, from 1. Also its SSE `id`. */
             seq: number;
@@ -203,6 +203,28 @@ export interface components {
              * @enum {string}
              */
             type: "run.created";
+        };
+        ModelStartedEvent: components["schemas"]["EventBase"] & {
+            /** @constant */
+            type: "model.started";
+            data: components["schemas"]["ModelStartedData"];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "model.started";
+        };
+        ToolStartedEvent: components["schemas"]["EventBase"] & {
+            /** @constant */
+            type: "tool.started";
+            data: components["schemas"]["ToolStartedData"];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool.started";
         };
         ModelRepliedEvent: components["schemas"]["EventBase"] & {
             /** @constant */
@@ -267,6 +289,28 @@ export interface components {
             promptId: string;
             /** @description How many tools the agent was given. */
             tools: number;
+        };
+        /**
+         * @description The worker that does the piece: `<process id>-<random>`. A different process id from the
+         *     last piece's means another process took the run over (after a crash, say).
+         * @example 97327-a1b2c3d4
+         */
+        Worker: string;
+        /** @description Which try this is; above 1, an earlier try died or failed. */
+        Attempt: number;
+        /** @description A worker is about to call the model for this step. */
+        ModelStartedData: {
+            step: number;
+            worker: components["schemas"]["Worker"];
+            attempt: components["schemas"]["Attempt"];
+        };
+        /** @description A worker is about to run this tool call. */
+        ToolStartedData: {
+            step: number;
+            callId: string;
+            tool: string;
+            worker: components["schemas"]["Worker"];
+            attempt: components["schemas"]["Attempt"];
         };
         ModelRepliedData: {
             step: number;
