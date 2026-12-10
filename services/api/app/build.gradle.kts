@@ -16,6 +16,8 @@ dependencies {
     implementation(libs.spring.boot.starter.flyway) // migrations, applied at start-up
     implementation(libs.flyway.database.postgresql)
     implementation(libs.json.schema.validator) // snapshot files are checked before import
+    implementation(libs.docker.java.transport) // the sandbox runner talks to Docker (ADR 0014)
+    compileOnly(libs.immutables.annotations) // only so javac can read the transport's classes
     runtimeOnly(libs.postgresql)
 
     testImplementation(libs.spring.boot.starter.test)
@@ -46,7 +48,7 @@ tasks.register<JavaExec>("importMarketData") {
 // End-to-end tests (tagged "e2e"): this service against the real Python gateway image, which
 // plays a script instead of calling a model. Slower (a Docker image build), so not in `check`:
 // ./gradlew :app:endToEndTest
-tasks.test { useJUnitPlatform { excludeTags("e2e") } }
+tasks.test { useJUnitPlatform { excludeTags("e2e", "sandbox") } }
 
 val gatewayImage = "ai-gateway:e2e"
 val buildGatewayImage = tasks.register<Exec>("buildGatewayImage") {
@@ -63,5 +65,24 @@ tasks.register<Test>("endToEndTest") {
     useJUnitPlatform { includeTags("e2e") }
     dependsOn(buildGatewayImage)
     systemProperty("harness.e2e.gateway-image", gatewayImage)
+    outputs.upToDateWhen { false } // the image may have changed even when this module hasn't
+}
+
+// Sandbox tests (tagged "sandbox"): the runner against real Docker and the sandbox image, with
+// code that tries to break out. Needs Docker, so not in `check`: ./gradlew :app:sandboxTest
+val sandboxImage = "sandbox:test"
+val buildSandboxImage = tasks.register<Exec>("buildSandboxImage") {
+    description = "Builds the sandbox image (services/sandbox) for the sandbox tests."
+    commandLine("docker", "build", "--quiet", "--tag", sandboxImage, rootDir.resolve("../sandbox").normalize().path)
+}
+
+tasks.register<Test>("sandboxTest") {
+    group = "verification"
+    description = "Runs the sandbox tests: hostile code against real Docker and the sandbox image."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("sandbox") }
+    dependsOn(buildSandboxImage)
+    systemProperty("harness.sandbox.test-image", sandboxImage)
     outputs.upToDateWhen { false } // the image may have changed even when this module hasn't
 }
