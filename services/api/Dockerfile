@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 # Then the code. Tests run in CI's Java job, not here; compiling still applies Error Prone
 # and NullAway. The jar is then split into layers, from least to most often changed:
 # libraries first, our code last.
-COPY --from=contracts ai-gateway.openapi.yaml /repo/contracts/
+COPY --from=contracts ai-gateway.openapi.yaml market-snapshot.schema.json /repo/contracts/
 COPY core/src ./core/src
 COPY app/src ./app/src
 RUN --mount=type=cache,target=/root/.gradle \

@@ -48,7 +48,12 @@ cd services/api
 ./gradlew build          # check, then package every module
 ./gradlew :core:test --tests '*RunIdTest'   # one test class
 ./gradlew :app:bootRun   # start the service on http://127.0.0.1:8090
+./gradlew :app:importMarketData              # load fixtures/data into Postgres (pnpm data:import)
+./gradlew :app:importMarketData -Pdir=<folder>
 ```
+
+The service and the import need Postgres (`pnpm infra:up` from the root). The tests need
+Docker instead: they start their own Postgres with [Testcontainers](https://testcontainers.com).
 
 `bootRun` starts it with JDK 25 whatever `JAVA_HOME` says. The packaged jar
 (`app/build/libs/app.jar`, from `build`) needs JDK 25's `java`:
@@ -78,12 +83,39 @@ flight finish first.
   gateway, the database) is written as plain blocking code and still scales.
 - **Configuration:** [`application.yaml`](app/src/main/resources/application.yaml) reads the
   variables in the repository's [`.env.example`](../../.env.example): `API_HOST`, `API_PORT`,
-  `LOG_LEVEL`, `LOG_FORMAT`, `AI_GATEWAY_HOST`, `AI_GATEWAY_PORT`. Typed settings are records
+  `LOG_LEVEL`, `LOG_FORMAT`, `AI_GATEWAY_HOST`, `AI_GATEWAY_PORT`, and the `POSTGRES_*` ones. Typed settings are records
   annotated `@ConfigurationProperties` and validated at start-up. An invalid value stops the
   service before it serves anything, naming the property, the value and where it came from.
 - **Logs:** like the Python gateway, `LOG_FORMAT=auto` (the default) writes one JSON object per
   line ([Elastic Common Schema](https://www.elastic.co/docs/reference/ecs)) unless the output is
   a terminal; `json` and `console` force one or the other.
+
+## Market data
+
+Snapshot files (`fixtures/data/<SYMBOL>.json`, [ADR 0004](../../docs/adr/0004-market-data-snapshot.md))
+are loaded into Postgres by
+[`MarketDataImporter`](app/src/main/java/lab/aiharness/app/marketdata/MarketDataImporter.java):
+
+1. **Check:** each file against [`market-snapshot.schema.json`](../../contracts/market-snapshot.schema.json),
+   the schema the TypeScript snapshot script writes with (Java's ajv:
+   [networknt json-schema-validator](https://github.com/networknt/json-schema-validator)). A file
+   that fails is reported with JSON Pointers to each problem (`/prices/bars/1/date: ...`) and
+   skipped; the others still load, and the command exits with an error.
+2. **Store:** one transaction per ticker deletes its old rows and inserts the new ones, so
+   importing again gives the same tables.
+
+The tables come from Flyway migrations in
+[`db/migration`](app/src/main/resources/db/migration), applied at start-up (ADR 0009): versioned,
+forward-only SQL files, never edited once applied. Amounts are `numeric` and `BigDecimal` all
+the way from the file, so a return computed in SQL keeps every digit.
+
+| Table                  | One row per                                      |
+| ---------------------- | ------------------------------------------------ |
+| `securities`           | ticker: profile, last quote, key stats (`jsonb`) |
+| `daily_prices`         | ticker and trading day (`adj_close` for returns) |
+| `dividends`, `splits`  | ticker and date                                  |
+| `financial_statements` | ticker, annual or quarterly, period end          |
+| `news`                 | ticker and article                               |
 
 ## Calling the model gateway
 

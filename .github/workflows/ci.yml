@@ -144,9 +144,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --build-context contracts=contracts -t api:ci services/api
-      - name: Start the container and wait until its health check passes
+      # The service applies its migrations at start-up and its health includes the database, so
+      # the smoke test needs a Postgres: the same image as infra/docker-compose.yml.
+      - name: Start Postgres and the container, and wait until its health check passes
         run: |
-          docker run -d --name api api:ci
+          docker network create smoke
+          docker run -d --name postgres --network smoke \
+            -e POSTGRES_USER=harness -e POSTGRES_PASSWORD=harness -e POSTGRES_DB=harness \
+            postgres:18.7-alpine
+          until docker exec postgres pg_isready -U harness -d harness -q; do sleep 1; done
+          docker run -d --name api --network smoke -e POSTGRES_HOST=postgres -e POSTGRES_PORT=5432 api:ci
           for _ in $(seq 1 60); do
             status=$(docker inspect -f '{{.State.Health.Status}}' api)
             [ "$status" = healthy ] && exit 0

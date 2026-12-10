@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.stream.Stream;
 import lab.aiharness.app.ApiApplication;
+import lab.aiharness.app.TestDatabase;
 import lab.aiharness.app.gateway.HttpModelGateway;
 import lab.aiharness.core.gateway.ModelGateway;
 import org.junit.jupiter.api.Test;
@@ -60,8 +62,10 @@ class GatewayPropertiesTest {
 
     /** Properties go in as command-line arguments: like environment variables, they win over application.yaml. */
     private static ConfigurableApplicationContext start(String... properties) {
-        String[] args =
-                Arrays.stream(properties).map(property -> "--" + property).toArray(String[]::new);
+        String[] args = Stream.concat(
+                        Arrays.stream(properties).map(property -> "--" + property),
+                        Arrays.stream(TestDatabase.arguments()))
+                .toArray(String[]::new);
         return new SpringApplicationBuilder(ApiApplication.class)
                 .web(WebApplicationType.NONE)
                 .run(args);

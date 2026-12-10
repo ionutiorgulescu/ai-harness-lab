@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "symbol": "ACME",
+  "fetchedAt": "2024-01-05T10:00:00.000Z",
+  "source": {
+    "library": "yahoo-finance2",
+    "version": "0.0.0-synthetic"
+  },
+  "profile": {
+    "name": "Acme Corp (synthetic test data)",
+    "quoteType": "EQUITY",
+    "exchange": "NMS",
+    "currency": "USD",
+    "sector": "Industrials",
+    "industry": "Tools",
+    "country": "United States",
+    "employees": 1200,
+    "website": null,
+    "summary": null
+  },
+  "keyStats": {
+    "marketCap": 1000000000,
+    "enterpriseValue": null,
+    "trailingPE": 20.5,
+    "forwardPE": null,
+    "priceToBook": null,
+    "beta": null,
+    "dividendYield": null,
+    "trailingEps": null,
+    "forwardEps": null,
+    "profitMargin": null,
+    "operatingMargin": null,
+    "grossMargin": null,
+    "revenueGrowth": null,
+    "earningsGrowth": null,
+    "returnOnEquity": null,
+    "returnOnAssets": null,
+    "debtToEquityPct": null,
+    "currentRatio": null,
+    "totalRevenue": null,
+    "totalCash": null,
+    "totalDebt": null,
+    "freeCashflow": null,
+    "sharesOutstanding": null,
+    "fiftyTwoWeekHigh": null,
+    "fiftyTwoWeekLow": null,
+    "nextEarningsDate": "2024-02-01"
+  },
+  "quote": {
+    "price": 110.25,
+    "previousClose": 109.5,
+    "currency": "USD",
+    "marketTime": "2024-01-04T21:00:00.000Z"
+  },
+  "prices": {
+    "interval": "1d",
+    "bars": [
+      {
+        "date": "2023-01-03",
+        "open": 100,
+        "high": 101,
+        "low": 99,
+        "close": 100,
+        "adjClose": 98.123456789012345,
+        "volume": 1000
+      },
+      {
+        "date": "2023-06-30",
+        "open": 104,
+        "high": 106,
+        "low": 103,
+        "close": 105,
+        "adjClose": 103.5,
+        "volume": 1500
+      },
+      {
+        "date": "2023-12-29",
+        "open": 109,
+        "high": 111,
+        "low": 108,
+        "close": 110,
+        "adjClose": 110,
+        "volume": 2000
+      }
+    ]
+  },
+  "dividends": [
+    {
+      "date": "2023-06-15",
+      "amount": 0.5
+    }
+  ],
+  "splits": [
+    {
+      "date": "2023-03-01",
+      "numerator": 2,
+      "denominator": 1
+    }
+  ],
+  "financials": {
+    "annual": [
+      {
+        "periodEnd": "2023-12-31",
+        "periodType": "annual",
+        "totalRevenue": 5000000,
+        "costOfRevenue": null,
+        "grossProfit": null,
+        "researchAndDevelopment": null,
+        "operatingIncome": null,
+        "ebitda": null,
+        "netIncome": 500000,
+        "dilutedEps": null,
+        "dilutedAverageShares": null,
+        "totalAssets": null,
+        "totalLiabilities": null,
+        "stockholdersEquity": null,
+        "totalDebt": null,
+        "cashAndEquivalents": null,
+        "operatingCashFlow": null,
+        "capitalExpenditure": null,
+        "freeCashFlow": null,
+        "dividendsPaid": null,
+        "shareRepurchases": null
+      }
+    ],
+    "quarterly": [
+      {
+        "periodEnd": "2023-12-31",
+        "periodType": "quarterly",
+        "totalRevenue": 1300000,
+        "costOfRevenue": null,
+        "grossProfit": null,
+        "researchAndDevelopment": null,
+        "operatingIncome": null,
+        "ebitda": null,
+        "netIncome": 130000,
+        "dilutedEps": null,
+        "dilutedAverageShares": null,
+        "totalAssets": null,
+        "totalLiabilities": null,
+        "stockholdersEquity": null,
+        "totalDebt": null,
+        "cashAndEquivalents": null,
+        "operatingCashFlow": null,
+        "capitalExpenditure": null,
+        "freeCashFlow": null,
+        "dividendsPaid": null,
+        "shareRepurchases": null
+      }
+    ]
+  },
+  "news": [
+    {
+      "id": "n1",
+      "title": "Acme ships a new anvil",
+      "publisher": "Test Wire",
+      "publishedAt": "2024-01-02T08:00:00.000Z",
+      "link": "https://example.com/acme",
+      "relatedTickers": ["ACME", "ROAD"]
+    }
+  ]
+}

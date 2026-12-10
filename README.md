@@ -107,6 +107,7 @@ corepack enable && pnpm install
 cp .env.example .env
 pnpm infra:up          # Postgres + Redis
 pnpm data:snapshot     # download the market-data snapshot (~20 MB, not committed)
+pnpm data:import       # validate it and load it into Postgres (needs JDK 25)
 pnpm check             # every check CI runs, for all three stacks (ts:check, java:check, ai:check)
 ```
 

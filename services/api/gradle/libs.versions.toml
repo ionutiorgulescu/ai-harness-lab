@@ -15,6 +15,7 @@ spring-boot = "4.2.0"
 archunit = "1.5.1"
 openapi-generator = "7.27.0"
 wiremock = "3.13.2"
+json-schema-validator = "3.0.9"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -35,6 +36,15 @@ spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-star
 spring-web = { module = "org.springframework:spring-web" } # RestClient, for the generated client
 jackson-databind = { module = "tools.jackson.core:jackson-databind" } # Jackson 3
 jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api" }
+spring-boot-starter-jdbc = { module = "org.springframework.boot:spring-boot-starter-jdbc" } # JdbcClient + HikariCP pool
+spring-boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
+flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+postgresql = { module = "org.postgresql:postgresql" } # the JDBC driver
+spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+# JSON Schema 2020-12, on Jackson 3 like the rest of the app (the TypeScript side uses ajv)
+json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
 
 # Checkers that run inside javac (configured in build-logic)
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }

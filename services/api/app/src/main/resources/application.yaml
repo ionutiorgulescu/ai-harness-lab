@@ -9,6 +9,12 @@ spring:
   threads:
     virtual:
       enabled: true # each request runs on its own cheap virtual thread; blocking code stays simple
+  # Postgres from infra/docker-compose.yml (pnpm infra:up). Flyway applies db/migration at
+  # start-up. The password default is the local development one from .env.example, not a secret.
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:5433}/${POSTGRES_DB:harness}?reWriteBatchedInserts=true
+    username: ${POSTGRES_USER:harness}
+    password: ${POSTGRES_PASSWORD:harness}
 
 server:
   address: ${API_HOST:127.0.0.1}
