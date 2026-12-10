@@ -27,6 +27,10 @@ class ProposedToolCall:
     id: str
     name: str
     arguments: object  # usually a dict, but a model can produce anything
+    # Set when the call itself couldn't be read (its JSON is broken): the call is invalid,
+    # and this says why. The arguments are then the text the model wrote.
+    problem: str | None = None
+    repairs: tuple[str, ...] = ()  # lossless repairs already made while reading the call
 
 
 @dataclass(frozen=True, slots=True)

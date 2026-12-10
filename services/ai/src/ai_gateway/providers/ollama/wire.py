@@ -25,6 +25,7 @@ from ai_gateway.providers.base import (
     Usage,
 )
 from ai_gateway.providers.ollama.options import LoadOptions
+from ai_gateway.providers.ollama.raw_output import parse_raw_output
 from ai_gateway.providers.ollama.tokenizer import TokenizerData
 
 type JsonObject = dict[str, object]
@@ -53,6 +54,19 @@ def chat_request(call: ModelCall, load: LoadOptions) -> JsonObject:
     if call.tools:
         request["tools"] = [_tool(tool) for tool in call.tools]
     return request
+
+
+def generate_request(call: ModelCall, prompt: str, load: LoadOptions) -> JsonObject:
+    """/api/generate with `raw`: Ollama sends our prompt text as is and returns what the
+    model wrote, unparsed. The prompt is the one /api/chat would build (prompt.py)."""
+    return {
+        "model": call.model,
+        "prompt": prompt,
+        "raw": True,
+        "stream": False,
+        "keep_alive": load.keep_alive_seconds,
+        "options": _options(call.options, load.context_length),
+    }
 
 
 def _messages(messages: Sequence[Message]) -> list[JsonObject]:
@@ -135,6 +149,18 @@ class _ChatResponse(_Lenient):
     eval_duration: int = 0
 
 
+class _GenerateResponse(_Lenient):  # /api/generate
+    model: str
+    response: str = ""
+    done_reason: str | None = None
+    prompt_eval_count: int = 0
+    eval_count: int = 0
+    total_duration: int = 0
+    load_duration: int = 0
+    prompt_eval_duration: int = 0
+    eval_duration: int = 0
+
+
 class _Details(_Lenient):
     quantization_level: str = ""
 
@@ -154,7 +180,7 @@ class _Error(_Lenient):
     error: str
 
 
-class _ModelDetails(_Lenient):  # /api/show with "verbose": true
+class _ModelDetails(_Lenient):  # /api/show; model_info is filled with "verbose": true
     model_info: dict[str, object] = Field(default_factory=dict)
     template: str = ""
 
@@ -162,18 +188,35 @@ class _ModelDetails(_Lenient):  # /api/show with "verbose": true
 def parse_chat_reply(body: bytes) -> ModelReply:
     response = _parse(_ChatResponse, body)
     message = response.message
+    calls = tuple(
+        ProposedToolCall(
+            id=call.id or f"call_{index}",
+            name=call.function.name,
+            arguments=call.function.arguments,
+        )
+        for index, call in enumerate(message.tool_calls)
+    )
+    return _reply(response, message.content, message.thinking or None, calls)
+
+
+def parse_generate_reply(body: bytes) -> ModelReply:
+    """A raw generation: we read the thinking, answer and tool calls out of the text."""
+    response = _parse(_GenerateResponse, body)
+    output = parse_raw_output(response.response)
+    return _reply(response, output.content, output.thinking, output.tool_calls)
+
+
+def _reply(
+    response: _ChatResponse | _GenerateResponse,
+    content: str,
+    thinking: str | None,
+    tool_calls: tuple[ProposedToolCall, ...],
+) -> ModelReply:
     return ModelReply(
         model=response.model,
-        content=message.content,
-        thinking=message.thinking or None,
-        tool_calls=tuple(
-            ProposedToolCall(
-                id=call.id or f"call_{index}",
-                name=call.function.name,
-                arguments=call.function.arguments,
-            )
-            for index, call in enumerate(message.tool_calls)
-        ),
+        content=content,
+        thinking=thinking,
+        tool_calls=tool_calls,
         # Ollama says "stop" even when the model called tools; only "length" means cut off.
         stopped_by="max_tokens" if response.done_reason == "length" else "end",
         usage=Usage(
@@ -186,6 +229,11 @@ def parse_chat_reply(body: bytes) -> ModelReply:
             generation_ms=_ms(response.eval_duration),
         ),
     )
+
+
+def parse_template(body: bytes) -> str:
+    """The chat template from /api/show."""
+    return _parse(_ModelDetails, body).template
 
 
 def parse_model_list(body: bytes) -> list[ModelInfo]:

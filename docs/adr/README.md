@@ -18,3 +18,4 @@ Format: [Michael Nygard's ADR template](https://cognitect.com/blog/2011/11/15/do
 | [0011](0011-python-gateway-stack.md)          | Python gateway stack: uv, FastAPI, Pydantic, httpx2     | Accepted                                                    |
 | [0012](0012-java-service-foundations.md)      | Java service foundations: Spring Boot only in `app`     | Accepted                                                    |
 | [0014](0014-sandbox-for-agent-code.md)        | Sandbox: a locked-down Docker container per call        | Accepted                                                    |
+| [0015](0015-raw-generation-for-tool-calls.md) | Read Qwen3 tool calls from the raw output               | Accepted                                                    |

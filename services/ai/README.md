@@ -39,6 +39,20 @@ this image that way, so its test is deterministic without a model.
 ]
 ```
 
+## Tool calls from the raw output
+
+For Qwen3 models the gateway writes the prompt itself (the same text Ollama's `/api/chat`
+would build) and asks Ollama for the raw output. It then reads the thinking, the answer and
+the `<tool_call>` blocks itself ([`raw_output.py`](src/ai_gateway/providers/ollama/raw_output.py)).
+`/api/chat` drops a tool call whose JSON it can't parse without a trace; here a broken call
+is repaired when that keeps every character ([`lenient_json.py`](src/ai_gateway/providers/lenient_json.py):
+Python's `\'` inside a JSON string, raw line breaks), or else returned as an invalid call the
+model is told about. Other models go through `/api/chat`. Why:
+[ADR 0015](../../docs/adr/0015-raw-generation-for-tool-calls.md).
+
+`uv run pytest -m ollama` (needs Ollama with qwen3:8b) checks the raw prompt against
+Ollama's own: same token count for every conversation shape.
+
 ## Docker
 
 ```bash
