@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EVENTS, FakeEventSource, RUN_ID, run } from '../test/fixtures';
@@ -77,6 +77,55 @@ describe('a run, live', () => {
     expect(new URL(post.url).pathname).toBe(`/api/runs/${RUN_ID}/cancel`);
     expect(await screen.findByRole('status')).toHaveTextContent('cancelled');
     expect(screen.queryByRole('button', { name: 'CANCEL' })).not.toBeInTheDocument();
+  });
+
+  const runReads = () =>
+    fetch.mock.calls.filter(([request]) => new URL(request.url).pathname === `/api/runs/${RUN_ID}`)
+      .length;
+
+  it('reads a finished run once, though it replays its events on opening', async () => {
+    current = run({ status: 'answered', outcome: 'answered', answer: 'Done.' });
+    renderApp(`/runs/${RUN_ID}`);
+    expect(await screen.findByRole('status')).toHaveTextContent('answered');
+
+    act(() => {
+      stream().open();
+      EVENTS.forEach((event) => {
+        stream().emit(event);
+      });
+    });
+
+    expect(await screen.findByText('3,507')).toBeInTheDocument(); // the replay was seen
+    expect(runReads()).toBe(1);
+  });
+
+  it('reads the run again when its last event lands before the first read', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const fast = fetch.getMockImplementation();
+    fetch.mockImplementation((request) =>
+      runReads() === 1 && new URL(request.url).pathname === `/api/runs/${RUN_ID}`
+        ? new Promise((resolve) => {
+            answer = resolve; // the first read is slow, and sees the run still running
+          })
+        : found(fast, 'the usual answers')(request),
+    );
+    renderApp(`/runs/${RUN_ID}`);
+
+    act(() => {
+      stream().open();
+      EVENTS.forEach((event) => {
+        stream().emit(event);
+      });
+    });
+    current = run({ status: 'answered', outcome: 'answered', answer: 'Done.' });
+    act(() => {
+      answer(json(run()));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('answered');
+    });
+    expect(runReads()).toBe(2);
   });
 
   it('says so when the run does not exist', async () => {

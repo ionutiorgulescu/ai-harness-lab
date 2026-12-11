@@ -37,11 +37,17 @@ function RunConsole({ runId }: { runId: string }) {
     thread.add(runId); // a run opened by its URL joins the conversation too
   }, [thread, runId]);
 
-  // Each event changes the run (a step, a tool result, the answer): read it again.
+  // Each event changes the run (a step, a tool result, the answer): read it again. A finished
+  // run can't change, so the events it replays on opening aren't news. Waiting for the first
+  // read also covers the last event arriving before it: once the read lands, unfinished, the
+  // effect runs again and reads it once more.
   const lastSeq = events.at(-1)?.seq;
+  const changing = running || paused; // false until the first read lands
   useEffect(() => {
-    if (lastSeq !== undefined) void queryClient.invalidateQueries({ queryKey: ['run', runId] });
-  }, [lastSeq, runId, queryClient]);
+    if (changing && lastSeq !== undefined) {
+      void queryClient.invalidateQueries({ queryKey: ['run', runId] });
+    }
+  }, [changing, lastSeq, runId, queryClient]);
 
   const cancel = useMutation({
     mutationFn: () => cancelRun(runId),
