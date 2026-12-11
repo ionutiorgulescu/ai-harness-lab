@@ -1,5 +1,6 @@
 package lab.aiharness.app.tools;
 
+import java.time.InstantSource;
 import lab.aiharness.app.config.SandboxProperties;
 import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.app.marketdata.MarketQueries;
@@ -20,6 +21,7 @@ public class ToolsConfiguration {
     Toolbox agentTools(
             MarketQueries queries,
             LiveMarketData live,
+            InstantSource clock,
             PythonSandbox sandbox,
             SandboxProperties sandboxProperties,
             PaperAccount account) {
@@ -28,8 +30,8 @@ public class ToolsConfiguration {
                 new GetProfileTool(queries, live),
                 new GetQuoteTool(queries, live),
                 new GetKeyStatsTool(queries, live),
-                new GetPricesTool(queries, live),
-                new GetRiskStatsTool(queries, live),
+                new GetPricesTool(queries, live, clock),
+                new GetRiskStatsTool(queries, live, clock),
                 new GetFinancialsTool(queries, live),
                 new GetNewsTool(queries, live),
                 new RunPythonTool(sandbox, sandboxProperties),

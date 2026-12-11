@@ -415,17 +415,25 @@ public class RunService {
                 market.dataCoverage().map(c -> " and starts on " + c.first()).orElse("");
         return "Market data comes from Yahoo Finance" + start + ". A US ticker is fetched, or refreshed if"
                 + " it is more than half a day old, the first time a market tool is called for it, so its"
-                + " data runs to the last trading day: for a recent period (\"last month\", \"this year\")"
-                + " end it today. Call get_prices or get_quote before saying a ticker is missing;"
-                + " run_python can read a ticker's file only after that.";
+                + " data runs to the last trading day. Call get_prices or get_quote before saying a ticker"
+                + " is missing; run_python can read a ticker's file only after that. " + PERIODS;
     }
+
+    /**
+     * Named periods are worked out in Java from today's date: the model got "this year" wrong when
+     * left to compute it (it used its training year).
+     */
+    private static final String PERIODS = "For a period like these, pass period to get_prices and"
+            + " get_risk_stats instead of working out the dates yourself: \"this year\" or \"year to date\""
+            + " is ytd; \"last month\" is 1m; \"the past year\" or \"the last 12 months\" is 1y; \"the past"
+            + " 5 years\" is 5y; \"in 2022\" is 2022.";
 
     /** Offline: the stored data, with its dates. */
     private String storedData() {
         return market.dataCoverage()
                 .map(c -> "The market data covers " + c.first() + " to " + c.last() + " (last fetched "
                         + c.fetchedAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
-                        + "). Only the tickers in it can be answered.")
+                        + "). Only the tickers in it can be answered. " + PERIODS)
                 .orElse("No market data has been imported yet: the market tools will find nothing.");
     }
 

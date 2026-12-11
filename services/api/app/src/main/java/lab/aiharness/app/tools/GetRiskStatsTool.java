@@ -3,7 +3,9 @@ package lab.aiharness.app.tools;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.InstantSource;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import lab.aiharness.app.marketdata.LiveMarketData;
@@ -22,15 +24,17 @@ import lab.aiharness.core.json.JsonObject;
  */
 final class GetRiskStatsTool extends MarketTool {
 
+    private final InstantSource clock;
+
     /** Trading days in a year, to annualize daily volatility. */
     private static final int TRADING_DAYS_PER_YEAR = 252;
 
-    GetRiskStatsTool(MarketQueries queries, LiveMarketData live) {
+    GetRiskStatsTool(MarketQueries queries, LiveMarketData live, InstantSource clock) {
         super(
                 queries,
                 live,
                 "get_risk_stats",
-                "Risk figures of one ticker between two dates (both included), from adjusted"
+                "Risk figures of one ticker over a period (a named one, or two dates, both included), from adjusted"
                         + " closes: maximum drawdown (the largest fall from a peak to a later"
                         + " trough, with their dates and when the price got back to the peak),"
                         + " annualized volatility, and the best and worst day. Measured from the"
@@ -39,21 +43,19 @@ final class GetRiskStatsTool extends MarketTool {
                 {"type": "object",
                  "properties": {
                    "symbol": {"type": "string", "description": "Ticker, e.g. AAPL"},
-                   "from": {"type": "string", "format": "date", "description": "Start date, YYYY-MM-DD"},
-                   "to": {"type": "string", "format": "date", "description": "End date, YYYY-MM-DD"}},
-                 "required": ["symbol", "from", "to"],
+                   %s},
+                 "required": ["symbol"],
                  "additionalProperties": false}
-                """);
+                """.formatted(Period.PROPERTIES));
+        this.clock = clock;
     }
 
     @Override
     Json run(Arguments arguments) {
         String symbol = knownSymbol(arguments);
-        LocalDate from = arguments.date("from");
-        LocalDate to = arguments.date("to");
-        if (from.isAfter(to)) {
-            throw new ToolProblem("'from' (" + from + ") is after 'to' (" + to + ").");
-        }
+        Period period = Period.of(arguments, LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
+        LocalDate from = period.from();
+        LocalDate to = period.to();
         List<Bar> inside = queries.prices(symbol, from, to);
         if (inside.isEmpty()) {
             String coverage = queries.priceCoverage(symbol)
@@ -70,6 +72,7 @@ final class GetRiskStatsTool extends MarketTool {
                 .put("symbol", symbol)
                 .put("from", from.toString())
                 .put("to", to.toString())
+                .put("period", ToolJson.text(period.name()))
                 .put("start", path.getFirst().date().toString())
                 .put("end", path.getLast().date().toString())
                 .put("maxDrawdown", maxDrawdown(path))

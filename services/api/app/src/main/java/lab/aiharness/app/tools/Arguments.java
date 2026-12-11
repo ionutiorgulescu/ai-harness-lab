@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.core.json.Json;
+import lab.aiharness.core.json.JsonNull;
 import lab.aiharness.core.json.JsonNumber;
 import lab.aiharness.core.json.JsonObject;
 import lab.aiharness.core.json.JsonString;
@@ -43,6 +44,11 @@ final class Arguments {
 
     void checked(LiveMarketData.Checked checked) {
         this.checked = checked;
+    }
+
+    /** Whether the call gave {@code name} at all (a JSON null counts as not given). */
+    boolean has(String name) {
+        return values.get(name).filter(value -> !(value instanceof JsonNull)).isPresent();
     }
 
     String string(String name) {

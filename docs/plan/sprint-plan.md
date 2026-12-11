@@ -316,7 +316,10 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 tool fetches a ticker that is missing or more than 12 hours old from Yahoo (through the snapshot
 script, then the importer), and every result says how recent its data is. Caps: 3 new tickers per
 run, 200 in all. News is kept across fetches. The header shows the data's date and "Refresh all".
-`MARKET_DATA_LIVE=false` keeps to the stored data, for tests and evals.
+`MARKET_DATA_LIVE=false` keeps to the stored data, for tests and evals. Named periods: asked "this
+year", qwen3:8b sent 2025-01-01 (its training year) and "last month" became two months, so
+`get_prices` and `get_risk_stats` take `period` (ytd, 1m … 10y, or a year), worked out in Java from
+today's date; the prompt says to use it instead of computing dates.
 
 ### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 

@@ -147,6 +147,25 @@ class MarketToolsTest {
                     .isEqualTo("'from' must be a date like 2023-01-31, not '2023-02-30'.");
             assertThat(failure("get_prices", "{\"symbol\":\"ACME\",\"from\":\"2023-01-01\"}"))
                     .isEqualTo("'to' is required.");
+            assertThat(failure("get_prices", "{\"symbol\":\"ACME\"}")).startsWith("Give a 'period'");
+        }
+
+        @Test
+        void a_named_period_measures_the_same_as_its_dates() {
+            JsonNode dated =
+                    success("get_prices", "{\"symbol\":\"ACME\",\"from\":\"2023-01-01\",\"to\":\"2023-12-31\"}");
+            JsonNode named = success("get_prices", "{\"symbol\":\"ACME\",\"period\":\"2023\"}");
+
+            assertThat(named.get("from").asString()).isEqualTo("2023-01-01");
+            assertThat(named.get("to").asString()).isEqualTo("2023-12-31");
+            assertThat(named.get("period").asString()).isEqualTo("2023");
+            assertThat(named.get("summary")).isEqualTo(dated.get("summary"));
+            assertThat(success("get_risk_stats", "{\"symbol\":\"ACME\",\"period\":\"2023\"}")
+                            .get("maxDrawdown"))
+                    .isEqualTo(success(
+                                    "get_risk_stats",
+                                    "{\"symbol\":\"ACME\",\"from\":\"2023-01-01\",\"to\":\"2023-12-31\"}")
+                            .get("maxDrawdown"));
         }
     }
 
