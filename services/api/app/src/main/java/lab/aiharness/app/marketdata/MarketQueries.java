@@ -195,14 +195,30 @@ public class MarketQueries {
                         """)
                 .param("symbol", symbol)
                 .param("limit", limit)
-                .query((rs, row) -> new Article(
-                        rs.getString("id"),
-                        rs.getString("title"),
-                        rs.getString("publisher"),
-                        rs.getObject("published_at", OffsetDateTime.class),
-                        rs.getString("link"),
-                        List.of((String[]) rs.getArray("related_tickers").getArray())))
+                .query(MarketQueries::article)
                 .list();
+    }
+
+    private static Article article(ResultSet rs, int row) throws SQLException {
+        return new Article(
+                rs.getString("id"),
+                rs.getString("title"),
+                rs.getString("publisher"),
+                rs.getObject("published_at", OffsetDateTime.class),
+                rs.getString("link"),
+                List.of((String[]) rs.getArray("related_tickers").getArray()));
+    }
+
+    /** One article of a ticker's news, by its id. */
+    public Optional<Article> article(String symbol, String id) {
+        return jdbc.sql("""
+                        select id, title, publisher, published_at, link, related_tickers from news
+                        where symbol = :symbol and id = :id
+                        """)
+                .param("symbol", symbol)
+                .param("id", id)
+                .query(MarketQueries::article)
+                .optional();
     }
 
     private static Bar bar(ResultSet rs, int row) throws SQLException {

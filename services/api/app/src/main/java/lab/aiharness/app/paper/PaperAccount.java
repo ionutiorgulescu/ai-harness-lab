@@ -41,8 +41,20 @@ public class PaperAccount {
         this.transaction = transaction;
     }
 
-    /** A filled order. */
-    public record Order(long id, String symbol, Side side, int quantity, BigDecimal price, Instant placedAt) {
+    /**
+     * A filled order.
+     *
+     * @param runId the run whose call placed it, read from its idempotency key; null for a key
+     *     made outside a run (in a test, say)
+     */
+    public record Order(
+            long id,
+            String symbol,
+            Side side,
+            int quantity,
+            BigDecimal price,
+            Instant placedAt,
+            @Nullable String runId) {
 
         public BigDecimal total() {
             return price.multiply(BigDecimal.valueOf(quantity));
@@ -96,7 +108,7 @@ public class PaperAccount {
             Order order = jdbc.sql("""
                             insert into paper_orders (idempotency_key, symbol, side, quantity, price)
                             values (:key, :symbol, :side, :quantity, :price)
-                            returning id, symbol, side, quantity, price, placed_at
+                            returning id, symbol, side, quantity, price, placed_at, idempotency_key
                             """)
                     .param("key", idempotencyKey)
                     .param("symbol", symbol)
@@ -123,17 +135,12 @@ public class PaperAccount {
         return jdbc.sql("""
                         insert into watchlist (symbol, reason, added_by) values (:symbol, :reason, :key)
                         on conflict (symbol) do update set reason = excluded.reason, added_by = excluded.added_by
-                        returning symbol, reason, added_at, (xmax = 0) as inserted
+                        returning symbol, reason, added_at, added_by, (xmax = 0) as inserted
                         """) // xmax is 0 for a row this statement inserted, not one it updated
                 .param("symbol", symbol)
                 .param("reason", reason)
                 .param("key", idempotencyKey)
-                .query((rs, row) -> new Watched(
-                        new WatchlistEntry(
-                                rs.getString("symbol"),
-                                rs.getString("reason"),
-                                rs.getObject("added_at", OffsetDateTime.class).toInstant()),
-                        rs.getBoolean("inserted")))
+                .query((rs, row) -> new Watched(entry(rs, row), rs.getBoolean("inserted")))
                 .single();
     }
 
@@ -149,7 +156,7 @@ public class PaperAccount {
 
     private Optional<Order> order(String idempotencyKey) {
         return jdbc.sql("""
-                        select id, symbol, side, quantity, price, placed_at
+                        select id, symbol, side, quantity, price, placed_at, idempotency_key
                         from paper_orders where idempotency_key = :key
                         """)
                 .param("key", idempotencyKey)
@@ -164,7 +171,32 @@ public class PaperAccount {
                 Side.of(rs.getString("side")),
                 rs.getInt("quantity"),
                 rs.getBigDecimal("price"),
-                rs.getObject("placed_at", OffsetDateTime.class).toInstant());
+                rs.getObject("placed_at", OffsetDateTime.class).toInstant(),
+                runOf(rs.getString("idempotency_key")));
+    }
+
+    /**
+     * The run a change came from. A call's idempotency key is {@code <run id>:<call id>}
+     * (core's {@code RunRequest}), so the account needs no column of its own to know it.
+     */
+    static @Nullable String runOf(@Nullable String idempotencyKey) {
+        if (idempotencyKey == null) {
+            return null;
+        }
+        String head = idempotencyKey.substring(0, Math.max(idempotencyKey.indexOf(':'), 0));
+        try {
+            return java.util.UUID.fromString(head).toString();
+        } catch (IllegalArgumentException e) {
+            return null; // no run id in front: a key made outside a run
+        }
+    }
+
+    /** The latest orders, newest first: the account's history, each with the run that placed it. */
+    public List<Order> orders(int limit) {
+        return jdbc.sql("""
+                        select id, symbol, side, quantity, price, placed_at, idempotency_key
+                        from paper_orders order by id desc limit :limit
+                        """).param("limit", limit).query(PaperAccount::order).list();
     }
 
     private BigDecimal cash(BigDecimal startingCash) {
@@ -263,12 +295,17 @@ public class PaperAccount {
     }
 
     private List<WatchlistEntry> watchlist() {
-        return jdbc.sql("select symbol, reason, added_at from watchlist order by added_at, symbol")
-                .query((rs, row) -> new WatchlistEntry(
-                        rs.getString("symbol"),
-                        rs.getString("reason"),
-                        rs.getObject("added_at", OffsetDateTime.class).toInstant()))
+        return jdbc.sql("select symbol, reason, added_at, added_by from watchlist order by added_at, symbol")
+                .query(PaperAccount::entry)
                 .list();
+    }
+
+    private static WatchlistEntry entry(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        return new WatchlistEntry(
+                rs.getString("symbol"),
+                rs.getString("reason"),
+                rs.getObject("added_at", OffsetDateTime.class).toInstant(),
+                runOf(rs.getString("added_by")));
     }
 
     /** An amount for reading, like a quote: two decimals. */

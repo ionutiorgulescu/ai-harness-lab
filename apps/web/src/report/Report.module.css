@@ -1,0 +1,164 @@
+/* The report under an answer: charts, then sources. */
+.report {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.figure {
+  margin: 0;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(5, 7, 12, 0.45);
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font: 11px var(--mono);
+  color: var(--dim);
+  margin-bottom: 6px;
+}
+
+.legend {
+  display: flex;
+  gap: 10px;
+}
+
+.unit {
+  color: var(--faint);
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+}
+
+.grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.axis {
+  font: 10px var(--mono);
+  fill: var(--faint);
+}
+
+.line {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.drawdown rect {
+  fill: rgba(255, 92, 119, 0.08);
+}
+
+.drawdown circle {
+  fill: var(--red);
+}
+
+.drawdown text {
+  font: 600 10px var(--mono);
+  fill: var(--red);
+}
+
+.cursor line {
+  stroke: var(--line2);
+  stroke-dasharray: 3 3;
+}
+
+.readout {
+  margin: 4px 0 0;
+  min-height: 1.4em;
+  font: 11px var(--mono);
+  color: var(--dim);
+}
+
+.loading {
+  height: 160px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(90deg, transparent, rgba(120, 170, 255, 0.06), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
+}
+
+.note {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.sources {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.heading {
+  margin: 0 0 6px;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.sourceList {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.kind {
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.detail {
+  font: 11px var(--mono);
+  color: var(--dim);
+}
+
+.articles {
+  margin: 4px 0 2px;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.articles a {
+  color: var(--cyan);
+  overflow-wrap: anywhere;
+}
+
+/* For screen readers only. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

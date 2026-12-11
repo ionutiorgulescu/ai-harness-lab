@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import lab.aiharness.app.TestDatabase;
+import lab.aiharness.app.marketdata.Headlines;
 import lab.aiharness.app.marketdata.MarketDataImporter;
 import lab.aiharness.core.tool.Tool;
 import lab.aiharness.core.tool.ToolResult;
@@ -257,12 +258,12 @@ class MarketToolsTest {
 
     @Test
     void headlines_are_cleaned_of_hidden_text_and_cut_to_length() {
-        assertThat(GetNewsTool.clean("Acme\u200b ships\n\tanvils\u202e  ")).isEqualTo("Acme ships anvils");
-        String longest = GetNewsTool.clean("a".repeat(400));
-        assertThat(longest).hasSize(GetNewsTool.MAX_HEADLINE).endsWith("…");
-        assertThat(GetNewsTool.clean("😀".repeat(400)))
-                .hasSize(2 * (GetNewsTool.MAX_HEADLINE - 1) + 1); // whole emoji only, then the ellipsis
-        assertThat(GetNewsTool.clean(null)).isNull();
+        assertThat(Headlines.clean("Acme\u200b ships\n\tanvils\u202e  ")).isEqualTo("Acme ships anvils");
+        String longest = Headlines.clean("a".repeat(400));
+        assertThat(longest).hasSize(Headlines.MAX_LENGTH).endsWith("…");
+        assertThat(Headlines.clean("😀".repeat(400)))
+                .hasSize(2 * (Headlines.MAX_LENGTH - 1) + 1); // whole emoji only, then the ellipsis
+        assertThat(Headlines.clean(null)).isNull();
     }
 
     private JsonNode success(String tool, String arguments) {

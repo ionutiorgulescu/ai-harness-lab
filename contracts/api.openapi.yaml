@@ -38,6 +38,8 @@ tags:
     description: Questions and the runs that answer them
   - name: paper
     description: The paper account the agent trades in (simulated money, never real)
+  - name: market
+    description: The market-data snapshot the agent's tools read, for the console's charts
 
 paths:
   /runs:
@@ -285,6 +287,74 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /runs/{id}/sources:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getRunSources
+      tags: [runs]
+      summary: The outside sources a run read
+      description: |
+        The news articles the run's `get_news` calls returned, in order. The model only saw each
+        article's id: the title, publisher and link here come from the database, so no link can
+        have been written by the model or by a headline. Only `https` links are listed.
+      responses:
+        '200':
+          description: The run's sources; empty if it read none.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunSources'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /market/prices:
+    get:
+      operationId: getPrices
+      tags: [market]
+      summary: A ticker's daily closes over a period
+      description: |
+        For the console's charts, which ask for the periods the agent's own tool calls used.
+        Oldest first; empty if the period has no trading days.
+      parameters:
+        - name: symbol
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Z0-9.^=-]{1,15}$'
+            example: KO
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: On or after `from`, at most ten years later.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The days in the period.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceSeries'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: No ticker with this symbol.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
   /portfolio:
     get:
       operationId: getPortfolio
@@ -301,6 +371,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Portfolio'
+
+  /portfolio/orders:
+    get:
+      operationId: listOrders
+      tags: [paper]
+      summary: The paper account's latest orders
+      description: |
+        The latest 50 orders, newest first. Each names the run whose call placed it, so its
+        conversation and approval are one click away.
+      responses:
+        '200':
+          description: The orders.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Orders'
 
 components:
   parameters:
@@ -393,6 +479,66 @@ components:
           type: string
           format: date-time
           description: When the run was taken off the runs list. Absent while it is listed.
+
+    RunSources:
+      type: object
+      required: [articles]
+      properties:
+        articles:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceArticle'
+
+    SourceArticle:
+      type: object
+      description: A news article the run read, as the database has it.
+      required: [callId, symbol, title, publisher, publishedAt, url, domain]
+      properties:
+        callId:
+          type: string
+          description: The `get_news` call that returned it.
+        symbol:
+          type: string
+        title:
+          type: string
+          description: Cleaned to one line of visible text, at most 300 characters.
+        publisher:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        url:
+          type: string
+          format: uri
+          pattern: '^https://'
+        domain:
+          type: string
+          description: The link's host, shown next to it so a reader sees where it goes.
+          example: www.fool.com
+
+    PriceSeries:
+      type: object
+      required: [symbol, prices]
+      properties:
+        symbol:
+          type: string
+        prices:
+          type: array
+          items:
+            $ref: '#/components/schemas/PricePoint'
+
+    PricePoint:
+      type: object
+      required: [date, close, adjClose]
+      properties:
+        date:
+          type: string
+          format: date
+        close:
+          type: number
+        adjClose:
+          type: number
+          description: The close adjusted for splits and dividends; total return follows it.
 
     PendingApproval:
       type: object
@@ -531,6 +677,47 @@ components:
         addedAt:
           type: string
           format: date-time
+        runId:
+          type: string
+          format: uuid
+          description: The run that added it, or last changed its reason.
+
+    Orders:
+      type: object
+      required: [orders]
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+
+    Order:
+      type: object
+      description: A filled paper order. Amounts are rounded to cents.
+      required: [id, symbol, side, quantity, price, total, placedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        symbol:
+          type: string
+        side:
+          type: string
+          enum: [buy, sell]
+        quantity:
+          type: integer
+          minimum: 1
+        price:
+          type: number
+        total:
+          type: number
+        placedAt:
+          type: string
+          format: date-time
+        runId:
+          type: string
+          format: uuid
+          description: The run whose call placed it, after a person approved it.
 
     StopReason:
       type: string

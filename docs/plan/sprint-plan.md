@@ -298,10 +298,17 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
   another process taking the run over. Timeline bars run from start to result; finished runs
   can be replayed at 4×. 4.3.3 done: the runs list. `GET /runs` pages newest first with a
   cursor (keyset on `created_at, id`), and the console has a Runs rail on every page that
-  refreshes itself while a run is going. The approval card came with block 4.2 (4.2.4). Next:
-  the report with a chart, with a Sources list for answers that used news (links read from the
-  database, domain shown, opened in a new tab, never passed through the model), and the paper
-  portfolio.
+  refreshes itself while a run is going. The approval card came with block 4.2 (4.2.4). 4.3.4
+  done: the report. Under an answer, a chart of the adjusted closes behind it (the symbols and
+  periods of the run's own price calls, from `GET /market/prices`; several symbols start at 100,
+  a measured drawdown is marked), and Sources: one line per data call, with the news articles
+  the run read linked from the database (`GET /runs/{id}/sources`; the model only sees their
+  ids). Nothing in the report comes from the model's text. 4.3.5 done: the paper portfolio
+  page (`/portfolio`, linked from the header): value, cash and profit against the start, the
+  positions, the latest orders (`GET /portfolio/orders`) and the watchlist. Each order and
+  watchlist entry links to the run it came from, where its approval is on record; the run id is
+  read from the call's idempotency key, so no new column. Read-only: orders still come only from
+  the agent, each approved by a person. Block 4.3 is done.
 
 ### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 

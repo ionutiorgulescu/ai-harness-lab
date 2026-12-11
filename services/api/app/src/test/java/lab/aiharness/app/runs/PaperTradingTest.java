@@ -133,6 +133,17 @@ class PaperTradingTest {
         assertThat(position.get("averageCost").decimalValue()).isEqualByComparingTo("110.25");
         assertThat(after.get("cash").decimalValue()).isEqualByComparingTo("98897.50");
         assertThat(after.get("totalValue").decimalValue()).isEqualByComparingTo("100000.00");
+        assertThat(after.get("watchlist").get(0).get("runId").asString()).isEqualTo(id);
+
+        JsonNode orders =
+                JSON.readTree(send("GET", "/portfolio/orders", null).body()).get("orders");
+        assertThat(orders.size()).isEqualTo(1);
+        JsonNode order = orders.get(0);
+        assertThat(order.get("symbol").asString()).isEqualTo("ACME");
+        assertThat(order.get("side").asString()).isEqualTo("buy");
+        assertThat(order.get("quantity").asInt()).isEqualTo(10);
+        assertThat(order.get("total").decimalValue()).isEqualByComparingTo("1102.50");
+        assertThat(order.get("runId").asString()).isEqualTo(id); // the run a person approved it in
     }
 
     @Test
@@ -148,6 +159,8 @@ class PaperTradingTest {
         JsonNode after = portfolio();
         assertThat(after.get("positions")).isEmpty();
         assertThat(after.get("cash").decimalValue()).isEqualByComparingTo("100000.00");
+        assertThat(JSON.readTree(send("GET", "/portfolio/orders", null).body()).get("orders"))
+                .isEmpty();
     }
 
     @Test

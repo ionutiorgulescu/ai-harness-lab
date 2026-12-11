@@ -30,7 +30,12 @@ record PortfolioResponse(
             @Nullable BigDecimal value,
             @Nullable BigDecimal profitLoss) {}
 
-    record WatchView(String symbol, String reason, Instant addedAt) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record WatchView(
+            String symbol,
+            String reason,
+            Instant addedAt,
+            @Nullable String runId) {}
 
     static PortfolioResponse of(Portfolio p) {
         return new PortfolioResponse(
@@ -49,11 +54,11 @@ record PortfolioResponse(
                                 centsOrNull(position.profitLoss())))
                         .toList(),
                 p.watchlist().stream()
-                        .map(entry -> new WatchView(entry.symbol(), entry.reason(), entry.addedAt()))
+                        .map(entry -> new WatchView(entry.symbol(), entry.reason(), entry.addedAt(), entry.runId()))
                         .toList());
     }
 
-    private static BigDecimal cents(BigDecimal amount) {
+    static BigDecimal cents(BigDecimal amount) {
         return amount.setScale(2, RoundingMode.HALF_EVEN);
     }
 

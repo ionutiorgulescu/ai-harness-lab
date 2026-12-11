@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { RunsRail } from '../rail/RunsRail';
 import { Composer } from '../composer/Composer';
 import { HomePage } from '../home/HomePage';
+import { PortfolioPage } from '../portfolio/PortfolioPage';
 import { RunPage } from '../run/RunPage';
 import styles from './Console.module.css';
 
@@ -14,6 +15,7 @@ export function Console() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/runs/:id" element={<RunPage />} />
+          <Route path="/portfolio" element={<PortfolioPage />} />
         </Routes>
       </div>
       <Composer />
