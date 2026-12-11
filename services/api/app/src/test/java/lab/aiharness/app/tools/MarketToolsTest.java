@@ -70,7 +70,7 @@ class MarketToolsTest {
     }
 
     @Test
-    void the_toolbox_offers_the_market_tools_then_run_python() {
+    void the_toolbox_offers_the_market_tools_then_run_python_then_the_paper_account() {
         assertThat(tools.specs().stream().map(spec -> spec.name()))
                 .containsExactly(
                         "list_tickers",
@@ -81,7 +81,10 @@ class MarketToolsTest {
                         "get_risk_stats",
                         "get_financials",
                         "get_news",
-                        "run_python");
+                        "run_python",
+                        "get_portfolio",
+                        "add_to_watchlist",
+                        "place_paper_order");
     }
 
     @Nested

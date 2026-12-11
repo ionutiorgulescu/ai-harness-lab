@@ -36,6 +36,8 @@ security: []
 tags:
   - name: runs
     description: Questions and the runs that answer them
+  - name: paper
+    description: The paper account the agent trades in (simulated money, never real)
 
 paths:
   /runs:
@@ -262,6 +264,23 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /portfolio:
+    get:
+      operationId: getPortfolio
+      tags: [paper]
+      summary: Read the paper account
+      description: |
+        Cash, the shares held and the watchlist. Values use the market-data snapshot's latest
+        prices; amounts are rounded to cents. Only the agent's tools change the account, and every
+        order waits for a person to approve it.
+      responses:
+        '200':
+          description: The account as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Portfolio'
+
 components:
   parameters:
     RunId:
@@ -424,6 +443,70 @@ components:
           format: date-time
           description: Present once the run has ended.
 
+    Portfolio:
+      type: object
+      required: [startingCash, cash, positionsValue, totalValue, profitLoss, positions, watchlist]
+      properties:
+        startingCash:
+          type: number
+          description: What the account opened with.
+        cash:
+          type: number
+          description: What is left to buy with.
+        positionsValue:
+          type: number
+          description: What the positions are worth; one with no price counts at its cost.
+        totalValue:
+          type: number
+          description: Cash plus positions.
+        profitLoss:
+          type: number
+          description: Gained or lost since the account opened, sales included.
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+        watchlist:
+          type: array
+          items:
+            $ref: '#/components/schemas/WatchlistEntry'
+
+    Position:
+      type: object
+      description: Shares held in one ticker. Price, value and profit are left out if the data has no price for it now.
+      required: [symbol, shares, averageCost]
+      properties:
+        symbol:
+          type: string
+          example: KO
+        shares:
+          type: integer
+          minimum: 1
+        averageCost:
+          type: number
+          description: What each share held cost, on average; a sale doesn't change it.
+        price:
+          type: number
+          description: The snapshot's latest price.
+        value:
+          type: number
+        profitLoss:
+          type: number
+          description: Not yet realised, at the latest price.
+
+    WatchlistEntry:
+      type: object
+      required: [symbol, reason, addedAt]
+      properties:
+        symbol:
+          type: string
+        reason:
+          type: string
+          maxLength: 300
+        addedAt:
+          type: string
+          format: date-time
+
     StopReason:
       type: string
       enum: [MAX_STEPS, TOKEN_BUDGET, TIMEOUT, REPEATED_CALL, TRUNCATED, NO_ANSWER, MODEL_FAILED]
@@ -441,7 +524,7 @@ components:
       type: string
       description: |
         The policy check that refused a call, or asked a person to approve it, for the audit.
-        `person`: someone denied the call.
+        `person`: someone denied the call. `order-size`: a paper order over the size limit.
       example: write-budget
 
     Step:

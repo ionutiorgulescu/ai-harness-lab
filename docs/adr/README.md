@@ -22,3 +22,4 @@ Format: [Michael Nygard's ADR template](https://cognitect.com/blog/2011/11/15/do
 | [0015](0015-raw-generation-for-tool-calls.md) | Read Qwen3 tool calls from the raw output                      | Accepted                                                    |
 | [0016](0016-web-console-stack.md)             | Web console: React, Vite, a typed client from the API contract | Accepted                                                    |
 | [0017](0017-tool-call-policy.md)              | A policy checked before every tool call                        | Accepted                                                    |
+| [0018](0018-paper-account.md)                 | The paper account: orders on record, positions worked out      | Accepted                                                    |

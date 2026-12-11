@@ -144,6 +144,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the paper account
+         * @description Cash, the shares held and the watchlist. Values use the market-data snapshot's latest
+         *     prices; amounts are rounded to cents. Only the agent's tools change the account, and every
+         *     order waits for a person to approve it.
+         */
+        get: operations["getPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -228,6 +250,39 @@ export interface components {
              */
             finishedAt?: string;
         };
+        Portfolio: {
+            /** @description What the account opened with. */
+            startingCash: number;
+            /** @description What is left to buy with. */
+            cash: number;
+            /** @description What the positions are worth; one with no price counts at its cost. */
+            positionsValue: number;
+            /** @description Cash plus positions. */
+            totalValue: number;
+            /** @description Gained or lost since the account opened, sales included. */
+            profitLoss: number;
+            positions: components["schemas"]["Position"][];
+            watchlist: components["schemas"]["WatchlistEntry"][];
+        };
+        /** @description Shares held in one ticker. Price, value and profit are left out if the data has no price for it now. */
+        Position: {
+            /** @example KO */
+            symbol: string;
+            shares: number;
+            /** @description What each share held cost, on average; a sale doesn't change it. */
+            averageCost: number;
+            /** @description The snapshot's latest price. */
+            price?: number;
+            value?: number;
+            /** @description Not yet realised, at the latest price. */
+            profitLoss?: number;
+        };
+        WatchlistEntry: {
+            symbol: string;
+            reason: string;
+            /** Format: date-time */
+            addedAt: string;
+        };
         /** @enum {string} */
         StopReason: "MAX_STEPS" | "TOKEN_BUDGET" | "TIMEOUT" | "REPEATED_CALL" | "TRUNCATED" | "NO_ANSWER" | "MODEL_FAILED";
         /** @enum {string} */
@@ -239,7 +294,7 @@ export interface components {
         ToolStatus: "SUCCEEDED" | "FAILED" | "INVALID_ARGUMENTS" | "UNKNOWN_TOOL" | "CRASHED" | "DENIED";
         /**
          * @description The policy check that refused a call, or asked a person to approve it, for the audit.
-         *     `person`: someone denied the call.
+         *     `person`: someone denied the call. `order-size`: a paper order over the size limit.
          * @example write-budget
          */
         PolicyRule: string;
@@ -740,6 +795,26 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account as it stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
         };
     };
 }

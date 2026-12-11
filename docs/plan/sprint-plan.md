@@ -273,8 +273,11 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
   a refused call is saved as `DENIED` with its rule, on record in the run and its `tool.finished`
   event, and the model is told why. 4.2.2 done: approvals. A trade pauses the run
   (`awaiting_approval`, no job) until `POST /runs/{id}/approval`; the restart test kills the
-  service during the pause and again mid-trade, and the trade is recorded once. Next: 4.2.3
-  paper trading tools, 4.2.4 prompt injection and the threat model, 4.2.5 the approval card.
+  service during the pause and again mid-trade, and the trade is recorded once. 4.2.3 done:
+  the paper account (ADR 0018). `get_portfolio`, `add_to_watchlist` and `place_paper_order`;
+  orders fill at the snapshot price once approved, once per call, one at a time; cash and
+  positions are worked out from the orders; `GET /portfolio`. Next: 4.2.4 prompt injection and
+  the threat model, 4.2.5 the approval card.
 
 **4.3 Web UI (4 h)**
 
