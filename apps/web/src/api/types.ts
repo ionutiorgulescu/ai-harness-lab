@@ -18,3 +18,7 @@ export type RunEventType = RunEvent['type'];
 export type PriceSeries = Schemas['PriceSeries'];
 export type PricePoint = Schemas['PricePoint'];
 export type SourceArticle = Schemas['SourceArticle'];
+export type Portfolio = Schemas['Portfolio'];
+export type Position = Schemas['Position'];
+export type WatchlistEntry = Schemas['WatchlistEntry'];
+export type Order = Schemas['Order'];

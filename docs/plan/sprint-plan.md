@@ -303,7 +303,12 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
   periods of the run's own price calls, from `GET /market/prices`; several symbols start at 100,
   a measured drawdown is marked), and Sources: one line per data call, with the news articles
   the run read linked from the database (`GET /runs/{id}/sources`; the model only sees their
-  ids). Nothing in the report comes from the model's text. Next: the paper portfolio page.
+  ids). Nothing in the report comes from the model's text. 4.3.5 done: the paper portfolio
+  page (`/portfolio`, linked from the header): value, cash and profit against the start, the
+  positions, the latest orders (`GET /portfolio/orders`) and the watchlist. Each order and
+  watchlist entry links to the run it came from, where its approval is on record; the run id is
+  read from the call's idempotency key, so no new column. Read-only: orders still come only from
+  the agent, each approved by a person. Block 4.3 is done.
 
 ### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 

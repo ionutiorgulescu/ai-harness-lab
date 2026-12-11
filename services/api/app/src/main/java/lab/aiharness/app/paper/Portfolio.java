@@ -66,5 +66,10 @@ public record Portfolio(
         }
     }
 
-    public record WatchlistEntry(String symbol, String reason, Instant addedAt) {}
+    /** A ticker to keep an eye on; {@code runId} is the run that added it (or last changed why). */
+    public record WatchlistEntry(
+            String symbol,
+            String reason,
+            Instant addedAt,
+            @Nullable String runId) {}
 }

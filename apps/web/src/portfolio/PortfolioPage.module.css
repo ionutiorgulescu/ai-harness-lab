@@ -1,0 +1,137 @@
+/* The paper account: tiles across the top, then positions and orders, then the watchlist. */
+.columns {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+  padding: 16px 20px 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.figure {
+  font: 600 22px var(--mono);
+}
+
+.sub {
+  font: 11px var(--mono);
+  color: var(--dim);
+}
+
+.footnote {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+[data-trend='up'] .figure,
+td[data-trend='up'] {
+  color: var(--mint);
+}
+
+[data-trend='down'] .figure,
+td[data-trend='down'] {
+  color: var(--red);
+}
+
+.card {
+  padding: 14px 18px 16px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.empty {
+  margin: 8px 0 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 7px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table thead th {
+  color: var(--faint);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.table th:first-child,
+.table td:first-child,
+.table th[scope='row'] {
+  text-align: left;
+}
+
+.table tbody th {
+  font-weight: 600;
+}
+
+.table th[data-side='buy'] {
+  color: var(--mint);
+}
+
+.table th[data-side='sell'] {
+  color: var(--amber);
+}
+
+.table a,
+.watchlist a {
+  color: var(--cyan);
+}
+
+.watchlist {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.watchlist li {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.symbol {
+  font: 600 13px var(--mono);
+}
+
+.reason {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  gap: 10px;
+  font: 11px var(--mono);
+  color: var(--dim);
+}

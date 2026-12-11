@@ -1,6 +1,15 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { Decision, PriceSeries, Problem, Run, RunPage, SourceArticle } from './types';
+import type {
+  Decision,
+  Order,
+  Portfolio,
+  PriceSeries,
+  Problem,
+  Run,
+  RunPage,
+  SourceArticle,
+} from './types';
 
 /**
  * The typed HTTP client for the Java API, generated from the contract: paths, parameters and
@@ -82,6 +91,16 @@ export async function getRunSources(id: string): Promise<SourceArticle[]> {
 /** A ticker's daily closes from `from` to `to`, oldest first. */
 export async function getPrices(symbol: string, from: string, to: string): Promise<PriceSeries> {
   return unwrap(await api.GET('/market/prices', { params: { query: { symbol, from, to } } }));
+}
+
+/** The paper account as it stands. */
+export async function getPortfolio(): Promise<Portfolio> {
+  return unwrap(await api.GET('/portfolio'));
+}
+
+/** The paper account's latest orders, newest first. */
+export async function listOrders(): Promise<Order[]> {
+  return unwrap(await api.GET('/portfolio/orders')).orders;
 }
 
 /** The run's live events (Server-Sent Events), for EventSource. */

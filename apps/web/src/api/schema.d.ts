@@ -218,6 +218,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The paper account's latest orders
+         * @description The latest 50 orders, newest first. Each names the run whose call placed it, so its
+         *     conversation and approval are one click away.
+         */
+        get: operations["listOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -371,6 +392,32 @@ export interface components {
             reason: string;
             /** Format: date-time */
             addedAt: string;
+            /**
+             * Format: uuid
+             * @description The run that added it, or last changed its reason.
+             */
+            runId?: string;
+        };
+        Orders: {
+            orders: components["schemas"]["Order"][];
+        };
+        /** @description A filled paper order. Amounts are rounded to cents. */
+        Order: {
+            /** Format: int64 */
+            id: number;
+            symbol: string;
+            /** @enum {string} */
+            side: "buy" | "sell";
+            quantity: number;
+            price: number;
+            total: number;
+            /** Format: date-time */
+            placedAt: string;
+            /**
+             * Format: uuid
+             * @description The run whose call placed it, after a person approved it.
+             */
+            runId?: string;
         };
         /** @enum {string} */
         StopReason: "MAX_STEPS" | "TOKEN_BUDGET" | "TIMEOUT" | "REPEATED_CALL" | "TRUNCATED" | "NO_ANSWER" | "MODEL_FAILED";
@@ -996,6 +1043,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+        };
+    };
+    listOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The orders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Orders"];
                 };
             };
         };

@@ -38,3 +38,23 @@
   margin: 0;
   font: 600 18px var(--mono);
 }
+
+/* The link to the paper account; marked while it is the page on screen. */
+.nav {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--dim);
+  text-decoration: none;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.nav:hover {
+  color: var(--cyan);
+}
+
+.nav[aria-current='page'] {
+  color: var(--cyan);
+  border-color: rgba(77, 226, 255, 0.4);
+}

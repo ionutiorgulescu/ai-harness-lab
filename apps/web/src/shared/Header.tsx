@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import type { RunStatus } from '../api/types';
 import ui from './ui.module.css';
 import styles from './Header.module.css';
@@ -36,6 +36,9 @@ export function Header({
         ))}
       </dl>
       {action}
+      <NavLink to="/portfolio" className={() => styles.nav}>
+        PORTFOLIO
+      </NavLink>
       {status && (
         <span className={ui.chip} data-status={status} role="status">
           {status.replace('_', ' ')}
