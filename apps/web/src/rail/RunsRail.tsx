@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useLocation, useMatch } from 'react-router';
 import { listRuns } from '../api/client';
 import type { RunPage, RunStatus } from '../api/types';
-import { ago } from '../shared/format';
+import { ago, compact } from '../shared/format';
 import { useNow } from '../shared/useNow';
 import ui from '../shared/ui.module.css';
 import styles from './RunsRail.module.css';
@@ -89,9 +89,8 @@ export function RunsRail() {
                     {run.status.replace('_', ' ')}
                   </span>
                   <span>{ago(run.createdAt, now)}</span>
-                  <span>
-                    {run.steps} {run.steps === 1 ? 'step' : 'steps'} ·{' '}
-                    {run.tokens.toLocaleString('en-US')} tok
+                  <span className={styles.size}>
+                    {run.steps} {run.steps === 1 ? 'step' : 'steps'} · {compact(run.tokens)} tok
                   </span>
                 </span>
               </Link>

@@ -60,8 +60,8 @@ describe('RunsRail', () => {
     const rail = await screen.findByRole('navigation', { name: 'Runs' });
     const links = await within(rail).findAllByRole('link', { name: /KO/ });
     expect(links.map((link) => link.textContent)).toEqual([
-      'Compare KO and PEP in 2022.running4 min ago1 step · 1,601 tok',
-      "What was KO's max drawdown in 2022?answered4 min ago2 steps · 3,507 tok",
+      'Compare KO and PEP in 2022.running4 min ago1 step · 1.6K tok',
+      "What was KO's max drawdown in 2022?answered4 min ago2 steps · 3.5K tok",
     ]);
     expect(links[1]).toHaveAttribute('aria-current', 'page');
     expect(links[0]).not.toHaveAttribute('aria-current');

@@ -29,6 +29,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
+  overflow-x: hidden; /* scrolls down only: a line too long is cut, never scrolled sideways */
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -68,17 +69,26 @@
 
 .meta {
   display: flex;
+  flex-wrap: wrap; /* the size goes under the chip when the rail is too narrow for one line */
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
+  min-width: 0;
   font: 10px var(--mono);
   color: var(--faint);
   white-space: nowrap;
 }
 
 .chip {
+  flex: none;
   padding: 1px 6px;
   font-size: 9px;
   box-shadow: none;
+}
+
+.size {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis; /* only on a line of its own that is still too long */
 }
 
 .note {

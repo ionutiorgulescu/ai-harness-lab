@@ -11,3 +11,10 @@ export function ago(at: string, now: number): string {
   if (seconds < 86_400) return `${Math.round(seconds / 3600)} h ago`;
   return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** A count in little space: 950, 1.6K, 12K, 1.2M. */
+export function compact(count: number): string {
+  return COMPACT.format(count);
+}
