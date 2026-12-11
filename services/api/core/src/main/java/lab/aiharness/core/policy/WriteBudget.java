@@ -17,7 +17,7 @@ public record WriteBudget(int max) implements Rule {
     }
 
     @Override
-    public Optional<Decision.Deny> check(ProposedCall call) {
+    public Optional<Decision> check(ProposedCall call) {
         if (call.writesSoFar() < max) {
             return Optional.empty();
         }

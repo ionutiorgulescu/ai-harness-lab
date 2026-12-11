@@ -39,6 +39,37 @@ group('describe', () => {
     });
   });
 
+  it('says when a call waits for a person, and what they decided', () => {
+    const at = '2026-12-10T09:30:09.000Z';
+    expect(
+      describe({
+        seq: 9,
+        type: 'approval.requested',
+        createdAt: at,
+        data: { step: 1, callId: 'call_1', tool: 'record_trade', rule: 'money-needs-approval' },
+      }),
+    ).toEqual({
+      title: 'approval.requested',
+      detail: 'record_trade · waits for a person · rule money-needs-approval',
+      tone: 'start',
+    });
+    const decided = (decision: 'approve' | 'deny') =>
+      describe({
+        seq: 10,
+        type: 'approval.decided',
+        createdAt: at,
+        data: { callId: 'call_1', tool: 'record_trade', decision },
+      });
+    expect(decided('approve')).toMatchObject({
+      detail: 'record_trade · approved by a person',
+      tone: 'ok',
+    });
+    expect(decided('deny')).toMatchObject({
+      detail: 'record_trade · denied by a person',
+      tone: 'bad',
+    });
+  });
+
   it('flags a piece started again by another process', () => {
     const restarted = describe(found(KILLED.at(-1), 'the restarted piece'));
     expect(restarted).toEqual({

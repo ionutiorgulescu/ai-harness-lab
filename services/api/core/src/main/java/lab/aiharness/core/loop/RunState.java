@@ -28,6 +28,8 @@ import org.jspecify.annotations.Nullable;
  * @param activeTime time spent working on the run. Time stopped between pieces (the service down,
  *     a wait for approval) doesn't count toward the time limit.
  * @param outcome how the run ended; null while it goes on
+ * @param approval the call of the current step that the policy sent to a person, and their
+ *     decision once made; null when no call waits for one
  */
 public record RunState(
         List<Message> messages,
@@ -36,7 +38,8 @@ public record RunState(
         Map<String, Integer> callCounts,
         Usage usage,
         Duration activeTime,
-        @Nullable Outcome outcome) {
+        @Nullable Outcome outcome,
+        @Nullable PendingApproval approval) {
 
     public RunState {
         messages = List.copyOf(messages);
@@ -54,6 +57,26 @@ public record RunState(
         if (outcome != null && current != null) {
             throw new IllegalArgumentException("A finished run has no step in progress");
         }
+        if (approval != null && current == null) {
+            throw new IllegalArgumentException("An approval is for a call of the step in progress");
+        }
+    }
+
+    /** A state with no call waiting for a person. */
+    public RunState(
+            List<Message> messages,
+            List<Step> steps,
+            @Nullable Step current,
+            Map<String, Integer> callCounts,
+            Usage usage,
+            Duration activeTime,
+            @Nullable Outcome outcome) {
+        this(messages, steps, current, callCounts, usage, activeTime, outcome, null);
+    }
+
+    /** The run is paused: a call waits for a person to approve or deny it. */
+    public boolean awaitingApproval() {
+        return approval != null && approval.waiting();
     }
 
     public boolean finished() {

@@ -11,7 +11,7 @@ import styles from './RunsRail.module.css';
 /** While a run in the list is still going, read the list again this often. */
 export const POLL_MS = 3000;
 
-const ACTIVE: ReadonlySet<RunStatus> = new Set(['queued', 'running']);
+const ACTIVE: ReadonlySet<RunStatus> = new Set(['queued', 'running', 'awaiting_approval']);
 
 /** Whether any listed run is still queued or running. */
 export function anyActive(pages: readonly RunPage[] | undefined): boolean {
@@ -86,7 +86,7 @@ export function RunsRail() {
                 <span className={styles.question}>{run.question}</span>
                 <span className={styles.meta}>
                   <span className={`${ui.chip} ${styles.chip}`} data-status={run.status}>
-                    {run.status}
+                    {run.status.replace('_', ' ')}
                   </span>
                   <span>{ago(run.createdAt, now)}</span>
                   <span>

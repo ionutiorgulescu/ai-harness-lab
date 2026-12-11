@@ -13,14 +13,22 @@ import lab.aiharness.core.tool.SideEffect;
  * @param arguments the call's arguments, already valid for the tool's schema
  * @param effect what the tool changes
  * @param earlier the run's calls before this one, in order
+ * @param approved a person has approved this call: rules asking for approval are satisfied, rules
+ *     that refuse still refuse
  */
-public record ProposedCall(String tool, JsonObject arguments, SideEffect effect, List<EarlierCall> earlier) {
+public record ProposedCall(
+        String tool, JsonObject arguments, SideEffect effect, List<EarlierCall> earlier, boolean approved) {
 
     public ProposedCall {
         requireNonNull(tool, "tool");
         requireNonNull(arguments, "arguments");
         requireNonNull(effect, "effect");
         earlier = List.copyOf(earlier);
+    }
+
+    /** A call no one has approved yet. */
+    public ProposedCall(String tool, JsonObject arguments, SideEffect effect, List<EarlierCall> earlier) {
+        this(tool, arguments, effect, earlier, false);
     }
 
     /**

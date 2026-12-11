@@ -101,4 +101,25 @@ describe('a run, live', () => {
     expect(await screen.findByText(/Fine/)).toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
   });
+
+  it('shows a paused run waiting for a person, which can still be cancelled', async () => {
+    current = run({
+      status: 'awaiting_approval',
+      pendingApproval: {
+        callId: 'call_1',
+        tool: 'record_trade',
+        arguments: { symbol: 'KO', quantity: 10 },
+        rule: 'money-needs-approval',
+        reason: 'It moves money (paper money): a person decides',
+        requestedAt: '2026-12-10T09:30:05.000Z',
+      },
+    });
+    renderApp(`/runs/${RUN_ID}`);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('awaiting approval');
+    expect(await screen.findByText(/Waiting for a person to approve/)).toHaveTextContent(
+      'record_trade with {"symbol":"KO","quantity":10}: It moves money (paper money): a person decides.',
+    );
+    expect(screen.getByRole('button', { name: 'CANCEL' })).toBeInTheDocument();
+  });
 });

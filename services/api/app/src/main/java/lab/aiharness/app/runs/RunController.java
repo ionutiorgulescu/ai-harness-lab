@@ -1,9 +1,11 @@
 package lab.aiharness.app.runs;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
@@ -33,9 +35,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * queued run and its URL; a background worker does the work (ADR 0013). {@code GET /runs/{id}}
  * reads the run as it stands, {@code GET /runs/{id}/events} lists what happened, in order,
  * {@code GET /runs/{id}/events/stream} sends it as it happens, and {@code POST /runs/{id}/cancel}
- * stops it. A run that stops on a limit is not an error: its
+ * stops it. {@code POST /runs/{id}/approval} approves or denies the tool call a paused run waits
+ * on. A run that stops on a limit is not an error: its
  * status says {@code stopped} and why. Errors are problem responses (RFC 9457): 400 for an
- * invalid question, id, page size or cursor, 404 for an unknown run, 409 for cancelling a finished one, 422 for an
+ * invalid question, id, page size or cursor, 404 for an unknown run, 409 for cancelling a finished one or deciding on a run that isn't waiting, 422 for an
  * idempotency key sent again with a different question.
  */
 @RestController
@@ -83,6 +86,37 @@ class RunController {
     @PostMapping("/runs/{id}/cancel")
     RunResponse cancel(@PathVariable UUID id) {
         return RunResponse.of(runs.cancel(id).orElseThrow(() -> notFound(id)));
+    }
+
+    /** A person's decision on a paused run's tool call. */
+    record ApprovalRequest(
+            @NotNull Verdict decision,
+            @Nullable @Size(max = 500) String note) {
+
+        enum Verdict {
+            @JsonProperty("approve")
+            APPROVE,
+            @JsonProperty("deny")
+            DENY
+        }
+    }
+
+    /**
+     * Approves or denies the call the run waits on, and queues the run again: 200 with the run.
+     * Like the run's other changes, it is on record as an event, {@code approval.decided}.
+     */
+    @PostMapping("/runs/{id}/approval")
+    RunResponse decide(@PathVariable UUID id, @Valid @RequestBody ApprovalRequest request) {
+        String note = request.note() == null || request.note().isBlank()
+                ? null
+                : request.note().strip();
+        return RunResponse.of(runs.decide(id, request.decision() == ApprovalRequest.Verdict.APPROVE, note)
+                .orElseThrow(() -> notFound(id)));
+    }
+
+    @ExceptionHandler
+    ProblemDetail notAwaiting(NotAwaitingApprovalException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import lab.aiharness.app.ApiContract;
@@ -26,6 +27,7 @@ import lab.aiharness.core.tool.Tool;
 import lab.aiharness.core.tool.ToolResult;
 import lab.aiharness.core.tool.ToolSpec;
 import lab.aiharness.core.tool.Toolbox;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,9 +43,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The policy in the running service: with a budget of one change per run, a second trade is
- * refused before it runs, the run carries on, and the refusal is saved and audited (which rule)
- * in the run and its events, as the contract describes.
+ * The policy in the running service. With a budget of one change per run, a second change is
+ * refused before it runs and the run carries on. A trade pauses the run until a person approves
+ * or denies it over HTTP. Refusals and decisions are saved and audited (which rule, who) in the
+ * run and its events, as the contract describes.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -61,10 +64,11 @@ class PolicyAuditTest {
         TestDatabase.register(registry);
     }
 
-    /** A scripted model, and a toolbox holding one tool with a side effect. */
+    /** A scripted model, and a toolbox: a tool that writes, and one that moves (paper) money. */
     @TestConfiguration
     static class Fakes {
         final Deque<ModelReply> replies = new ConcurrentLinkedDeque<>();
+        final List<JsonObject> notes = new CopyOnWriteArrayList<>();
         final List<JsonObject> trades = new CopyOnWriteArrayList<>();
 
         @Bean
@@ -75,13 +79,18 @@ class PolicyAuditTest {
 
         @Bean
         @Primary
-        Toolbox tradingTools() {
+        Toolbox tools() {
+            return Toolbox.of(
+                    recorder("save_note", SideEffect.WRITE, notes), recorder("record_trade", SideEffect.MONEY, trades));
+        }
+
+        private static Tool recorder(String name, SideEffect effect, List<JsonObject> calls) {
             ToolSpec spec = new ToolSpec(
-                    "record_trade",
-                    "Records a paper trade.",
+                    name,
+                    "Records a call.",
                     JsonObject.builder().put("type", "object").build(),
-                    SideEffect.MONEY);
-            return Toolbox.of(new Tool() {
+                    effect);
+            return new Tool() {
                 @Override
                 public ToolSpec spec() {
                     return spec;
@@ -89,11 +98,11 @@ class PolicyAuditTest {
 
                 @Override
                 public ToolResult execute(JsonObject arguments) {
-                    trades.add(arguments);
+                    calls.add(arguments);
                     return ToolResult.success(
                             JsonObject.builder().put("recorded", true).build());
                 }
-            });
+            };
         }
     }
 
@@ -105,26 +114,23 @@ class PolicyAuditTest {
     @Autowired
     Fakes fakes;
 
+    @BeforeEach
+    void reset() {
+        fakes.replies.clear();
+        fakes.notes.clear();
+        fakes.trades.clear();
+    }
+
     @Test
     void a_refused_call_is_saved_with_the_rule_that_refused_it() throws Exception {
-        fakes.replies.add(trade("call_1", "KO"));
-        fakes.replies.add(trade("call_2", "PEP"));
-        fakes.replies.add(new ModelReply(
-                "fake-model",
-                "Bought KO; PEP was refused.",
-                null,
-                List.of(),
-                List.of(),
-                FinishReason.STOP,
-                new Usage(100, 5)));
+        fakes.replies.add(call("call_1", "save_note", "KO"));
+        fakes.replies.add(call("call_2", "save_note", "PEP"));
+        fakes.replies.add(answer("Noted KO; PEP was refused."));
 
-        String id = JSON.readTree(send("POST", "/runs", "{\"question\": \"Buy KO and PEP.\"}")
-                        .body())
-                .get("id")
-                .asString();
-        JsonNode run = waitForEnd(id);
+        String id = ask("Note KO and PEP.");
+        JsonNode run = waitUntilSettled(id);
 
-        assertThat(fakes.trades).hasSize(1); // PEP never reached the tool
+        assertThat(fakes.notes).hasSize(1); // PEP never reached the tool
         assertThat(run.get("status").asString()).isEqualTo("answered");
         JsonNode refused = run.get("steps").get(1).get("toolCalls").get(0);
         assertThat(refused.get("status").asString()).isEqualTo("DENIED");
@@ -144,16 +150,113 @@ class PolicyAuditTest {
         assertThat(toolFinished.get(1).get("rule").asString()).isEqualTo("write-budget");
     }
 
-    private static ModelReply trade(String callId, String symbol) {
+    @Test
+    void a_trade_waits_for_a_person_and_runs_once_approved() throws Exception {
+        fakes.replies.add(call("call_1", "record_trade", "KO"));
+        fakes.replies.add(answer("Bought KO."));
+
+        String id = ask("Buy KO.");
+        JsonNode paused = waitUntilSettled(id);
+
+        assertThat(paused.get("status").asString()).isEqualTo("awaiting_approval");
+        assertThat(fakes.trades).isEmpty();
+        JsonNode pending = paused.get("pendingApproval");
+        assertThat(pending.get("tool").asString()).isEqualTo("record_trade");
+        assertThat(pending.get("arguments").get("symbol").asString()).isEqualTo("KO");
+        assertThat(pending.get("rule").asString()).isEqualTo("money-needs-approval");
+        Thread.sleep(100); // a few polls of the worker: a paused run has no job, so nothing runs
+        assertThat(fakes.trades).isEmpty();
+
+        HttpResponse<String> decided = send("POST", "/runs/" + id + "/approval", "{\"decision\": \"approve\"}");
+        assertThat(decided.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(decided.body()).has("pendingApproval")).isFalse();
+        JsonNode run = waitUntilSettled(id);
+
+        assertThat(run.get("status").asString()).isEqualTo("answered");
+        assertThat(fakes.trades).hasSize(1);
+        assertThat(types(id))
+                .containsExactly(
+                        "run.created",
+                        "model.started",
+                        "model.replied",
+                        "approval.requested", // no tool.started before it: the trade never started
+                        "approval.decided",
+                        "tool.started",
+                        "tool.finished",
+                        "model.started",
+                        "model.replied",
+                        "run.finished");
+        assertThat(send("POST", "/runs/" + id + "/approval", "{\"decision\": \"deny\"}")
+                        .statusCode())
+                .isEqualTo(409); // decided already, and finished
+    }
+
+    @Test
+    void a_denied_trade_never_runs_and_the_model_reads_why() throws Exception {
+        fakes.replies.add(call("call_1", "record_trade", "KO"));
+        fakes.replies.add(answer("I did not buy KO."));
+        String id = ask("Buy KO.");
+        waitUntilSettled(id);
+
+        send("POST", "/runs/" + id + "/approval", "{\"decision\": \"deny\", \"note\": \"  Too risky  \"}");
+        JsonNode run = waitUntilSettled(id);
+
+        assertThat(fakes.trades).isEmpty();
+        assertThat(run.get("status").asString()).isEqualTo("answered");
+        JsonNode declined = run.get("steps").get(0).get("toolCalls").get(0);
+        assertThat(declined.get("status").asString()).isEqualTo("DENIED");
+        assertThat(declined.get("rule").asString()).isEqualTo("person");
+        assertThat(declined.get("observation").asString())
+                .contains("a person declined this call. Their note: Too risky");
+    }
+
+    @Test
+    void a_decision_needs_a_run_that_waits_for_one() throws Exception {
+        String unknown = "/runs/" + UUID.randomUUID() + "/approval";
+        assertThat(send("POST", unknown, "{\"decision\": \"approve\"}").statusCode())
+                .isEqualTo(404);
+
+        fakes.replies.add(answer("Hello."));
+        String id = ask("Say hello.");
+        waitUntilSettled(id);
+        String approval = "/runs/" + id + "/approval";
+        assertThat(send("POST", approval, "{\"decision\": \"approve\"}").statusCode())
+                .isEqualTo(409);
+        assertThat(send("POST", approval, "{\"decision\": \"maybe\"}").statusCode())
+                .isEqualTo(400);
+        assertThat(send("POST", approval, "{}").statusCode()).isEqualTo(400);
+        assertThat(send("POST", approval, "{\"decision\": \"deny\", \"note\": \"" + "x".repeat(501) + "\"}")
+                        .statusCode())
+                .isEqualTo(400);
+    }
+
+    private String ask(String question) throws Exception {
+        return JSON.readTree(send("POST", "/runs", "{\"question\": \"" + question + "\"}")
+                        .body())
+                .get("id")
+                .asString();
+    }
+
+    private List<String> types(String id) throws Exception {
+        List<String> types = new ArrayList<>();
+        JSON.readTree(send("GET", "/runs/" + id + "/events", null).body())
+                .forEach(event -> types.add(event.get("type").asString()));
+        return types;
+    }
+
+    private static ModelReply call(String callId, String tool, String symbol) {
         ToolCall call = new ToolCall(
-                callId,
-                "record_trade",
-                JsonObject.builder().put("symbol", symbol).build());
+                callId, tool, JsonObject.builder().put("symbol", symbol).build());
         return new ModelReply(
                 "fake-model", "", null, List.of(call), List.of(), FinishReason.TOOL_CALLS, new Usage(100, 5));
     }
 
-    private JsonNode waitForEnd(String id) throws Exception {
+    private static ModelReply answer(String text) {
+        return new ModelReply("fake-model", text, null, List.of(), List.of(), FinishReason.STOP, new Usage(100, 5));
+    }
+
+    /** Waits until no worker has anything to do: the run has finished, or waits for a person. */
+    private JsonNode waitUntilSettled(String id) throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline) {
             JsonNode run = JSON.readTree(send("GET", "/runs/" + id, null).body());
@@ -162,7 +265,7 @@ class PolicyAuditTest {
             }
             Thread.sleep(20);
         }
-        throw new AssertionError("Run " + id + " didn't finish in 10 seconds");
+        throw new AssertionError("Run " + id + " didn't settle in 10 seconds");
     }
 
     /** Sends a request and checks the response against the contract. */

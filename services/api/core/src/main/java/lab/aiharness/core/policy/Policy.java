@@ -8,8 +8,10 @@ import lab.aiharness.core.tool.SideEffect;
 
 /**
  * Decides, before each tool call runs, whether it may. A call that changes nothing is always
- * allowed; any other goes through the rules in order, and the first that refuses it wins. Plain
- * Java: the app builds it from its settings.
+ * allowed; any other goes through the rules. A refusal wins over a request for approval, so a
+ * person can't approve a call past a hard limit; among refusals, the first rule's wins. A call
+ * a rule wants approved waits for a person, unless one has approved it. Plain Java: the app builds
+ * it from its settings.
  */
 public final class Policy {
 
@@ -26,10 +28,20 @@ public final class Policy {
         if (call.effect() == SideEffect.NONE) {
             return Decision.ALLOW;
         }
-        return rules.stream()
+        List<Decision> said = rules.stream()
                 .map(rule -> rule.check(call))
                 .flatMap(Optional::stream)
-                .<Decision>map(deny -> deny)
+                .toList();
+        Optional<Decision> refused =
+                said.stream().filter(Decision.Deny.class::isInstance).findFirst();
+        if (refused.isPresent()) {
+            return refused.get();
+        }
+        if (call.approved()) {
+            return Decision.ALLOW;
+        }
+        return said.stream()
+                .filter(Decision.NeedsApproval.class::isInstance)
                 .findFirst()
                 .orElse(Decision.ALLOW);
     }

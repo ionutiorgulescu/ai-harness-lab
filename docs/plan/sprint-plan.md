@@ -270,10 +270,11 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 - `docs/threat-model.md`: prompt injection, sandbox escape, tool misuse, runaway cost, compromised gateway.
 - _Done when:_ the injection fixture is blocked and audited; an approval survives a restart.
 - _Progress:_ 4.2.1 done: the policy engine (ADR 0017). Each tool declares its side effect;
-  before a call runs, core's `Policy` checks it (a budget of changes per run, argument rules).
-  A refused call doesn't run: it is saved as `DENIED` with the rule's name, audited in its
-  event, and the model is told why. Next: 4.2.2 approvals, 4.2.3 paper trading tools, 4.2.4
-  prompt injection and the threat model, 4.2.5 the approval card.
+  a refused call is saved as `DENIED` with its rule, on record in the run and its `tool.finished`
+  event, and the model is told why. 4.2.2 done: approvals. A trade pauses the run
+  (`awaiting_approval`, no job) until `POST /runs/{id}/approval`; the restart test kills the
+  service during the pause and again mid-trade, and the trade is recorded once. Next: 4.2.3
+  paper trading tools, 4.2.4 prompt injection and the threat model, 4.2.5 the approval card.
 
 **4.3 Web UI (4 h)**
 

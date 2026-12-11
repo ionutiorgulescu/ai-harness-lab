@@ -59,6 +59,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AgentLoop {
 
+    /** The "rule" of a call a person declined. */
+    public static final String PERSON = "person";
+
     private static final String CRASH_OBSERVATION =
             ToolResult.failure("The tool failed unexpectedly").observation();
 
@@ -115,7 +118,45 @@ public final class AgentLoop {
         if (state.finished()) {
             throw new IllegalStateException("The run has already finished");
         }
+        if (state.awaitingApproval()) {
+            throw new IllegalStateException("The run is waiting for a person to approve a call");
+        }
         return new Piece(request, state).run();
+    }
+
+    /**
+     * Whether the next {@link #advance} will only pause the run: its next piece is a tool call the
+     * policy sends to a person. Nothing starts then, so a worker shouldn't announce the piece.
+     */
+    public boolean pausesNext(RunRequest request, RunState state) {
+        if (state.finished() || state.awaitingApproval()) {
+            return false;
+        }
+        return new Piece(request, state).pauses();
+    }
+
+    /**
+     * Records a person's decision on the call the run is waiting for. Nothing runs here: the next
+     * {@link #advance} runs the call if it was approved (the policy's refusals still apply), or
+     * tells the model it was declined, with the note if there is one.
+     *
+     * @throws IllegalStateException if no call is waiting for approval
+     */
+    public RunState decide(RunState state, boolean approve, @Nullable String note) {
+        PendingApproval waiting = state.approval();
+        if (waiting == null || !waiting.waiting()) {
+            throw new IllegalStateException("No call is waiting for approval");
+        }
+        PendingApproval.Verdict verdict = approve ? PendingApproval.Verdict.APPROVED : PendingApproval.Verdict.DENIED;
+        return new RunState(
+                state.messages(),
+                state.steps(),
+                state.current(),
+                state.callCounts(),
+                state.usage(),
+                state.activeTime(),
+                state.outcome(),
+                waiting.decided(verdict, note));
     }
 
     /** One piece of work on a run: a mutable copy of its state for the length of the piece. */
@@ -129,6 +170,7 @@ public final class AgentLoop {
         private @Nullable Step current;
         private Usage usage;
         private @Nullable Outcome outcome;
+        private @Nullable PendingApproval approval;
 
         Piece(RunRequest request, RunState state) {
             this.request = request;
@@ -139,6 +181,7 @@ public final class AgentLoop {
             this.callCounts = new HashMap<>(state.callCounts());
             this.current = state.current();
             this.usage = state.usage();
+            this.approval = state.approval();
         }
 
         RunState run() {
@@ -149,7 +192,7 @@ public final class AgentLoop {
                 toolCall(inProgress);
             }
             return new RunState(
-                    messages, steps, current, callCounts, usage, activeBefore.plus(since(started)), outcome);
+                    messages, steps, current, callCounts, usage, activeBefore.plus(since(started)), outcome, approval);
         }
 
         /** The next model call; its invalid tool calls are answered at once (nothing runs). */
@@ -201,7 +244,28 @@ public final class AgentLoop {
             }
         }
 
-        /** The next tool call of the step in progress. */
+        /** Whether this piece would only pause the run: see {@link AgentLoop#pausesNext}. */
+        boolean pauses() {
+            Step step = current;
+            if (step == null) {
+                return false;
+            }
+            ToolCall call = step.reply().toolCalls().get(NextPiece.nextCallIndex(step));
+            if (approval != null && approval.callId().equals(call.id())) {
+                return false; // a person has decided: it runs, or is refused
+            }
+            return request.toolbox()
+                    .find(call.name())
+                    .map(tool -> policy.decide(proposed(call, tool, step.toolExecutions(), false))
+                            instanceof Decision.NeedsApproval)
+                    .orElse(false);
+        }
+
+        /**
+         * The next tool call of the step in progress. The policy decides first: the call runs, is
+         * refused, or waits for a person (the piece ends there, the run paused). A call a person
+         * has decided on runs if they approved it, and is refused if they didn't.
+         */
         private void toolCall(Step step) {
             List<ToolCall> calls = step.reply().toolCalls();
             int next = NextPiece.nextCallIndex(step);
@@ -212,14 +276,51 @@ public final class AgentLoop {
                 outcome = timeout();
                 return;
             }
+            PendingApproval decided = approval != null && approval.callId().equals(call.id()) ? approval : null;
+            approval = null; // a decision is used once
+            if (decided != null && decided.verdict() == PendingApproval.Verdict.DENIED) {
+                record(executions, declined(call, decided));
+                moveOn(step, executions, next);
+                return;
+            }
+            Optional<Tool> tool = request.toolbox().find(call.name());
+            if (tool.isPresent()) {
+                switch (policy.decide(proposed(call, tool.get(), executions, decided != null))) {
+                    case Decision.NeedsApproval ask -> {
+                        approval = new PendingApproval(
+                                call.id(),
+                                call.name(),
+                                call.arguments(),
+                                ask.rule(),
+                                ask.reason(),
+                                clock.instant(),
+                                null,
+                                null);
+                        return; // the run waits; this step stays in progress, unchanged
+                    }
+                    case Decision.Deny deny -> {
+                        record(executions, denied(call, deny));
+                        moveOn(step, executions, next);
+                        return;
+                    }
+                    case Decision.Allow allow -> {
+                        // runs below
+                    }
+                }
+            }
             Optional<Stopped> repeated = countCall(call);
             if (repeated.isPresent()) {
                 finish(step, executions);
                 outcome = repeated.get();
                 return;
             }
-            record(executions, execute(call, executions));
-            if (next + 1 == calls.size()) {
+            record(executions, execute(call, tool));
+            moveOn(step, executions, next);
+        }
+
+        /** After call {@code index} of the step: on to the next call, or the step is done. */
+        private void moveOn(Step step, List<ToolExecution> executions, int index) {
+            if (index + 1 == step.reply().toolCalls().size()) {
                 finish(step, executions);
             } else {
                 current = new Step(step.number(), step.reply(), executions);
@@ -252,25 +353,14 @@ public final class AgentLoop {
             return Optional.empty();
         }
 
-        /**
-         * Runs the call, if the policy allows it.
-         *
-         * @param thisStep the calls of the current step handled so far
-         */
-        private ToolExecution execute(ToolCall call, List<ToolExecution> thisStep) {
+        /** Runs a call the policy allowed (or tells the model there is no such tool). */
+        private ToolExecution execute(ToolCall call, Optional<Tool> tool) {
             Instant started = clock.instant();
-            Optional<Tool> tool = request.toolbox().find(call.name());
             if (tool.isEmpty()) {
                 // The gateway checks names against the offered tools, so this is a safety net.
                 String observation = ToolResult.failure("There is no tool named '" + call.name() + "'")
                         .observation();
                 return new ToolExecution(call.id(), call.name(), Status.UNKNOWN_TOOL, observation, Duration.ZERO, null);
-            }
-            if (policy.decide(proposed(call, tool.get(), thisStep)) instanceof Decision.Deny deny) {
-                String observation =
-                        ToolResult.failure("Not allowed: " + deny.reason()).observation();
-                return new ToolExecution(
-                        call.id(), call.name(), Status.DENIED, observation, Duration.ZERO, null, deny.rule());
             }
             try {
                 ToolContext context = new ToolContext(request.idempotencyKey(call.id()));
@@ -284,8 +374,22 @@ public final class AgentLoop {
             }
         }
 
+        private ToolExecution denied(ToolCall call, Decision.Deny deny) {
+            String observation =
+                    ToolResult.failure("Not allowed: " + deny.reason()).observation();
+            return new ToolExecution(
+                    call.id(), call.name(), Status.DENIED, observation, Duration.ZERO, null, deny.rule());
+        }
+
+        private ToolExecution declined(ToolCall call, PendingApproval decided) {
+            String note = decided.note() == null ? "" : ". Their note: " + decided.note();
+            String observation = ToolResult.failure("Not allowed: a person declined this call" + note)
+                    .observation();
+            return new ToolExecution(call.id(), call.name(), Status.DENIED, observation, Duration.ZERO, null, PERSON);
+        }
+
         /** The call as the policy sees it: the tool, its effect, and every call before it. */
-        private ProposedCall proposed(ToolCall call, Tool tool, List<ToolExecution> thisStep) {
+        private ProposedCall proposed(ToolCall call, Tool tool, List<ToolExecution> thisStep, boolean approved) {
             Stream<ToolExecution> before =
                     Stream.concat(steps.stream().flatMap(step -> step.toolExecutions().stream()), thisStep.stream());
             List<EarlierCall> earlier = before.map(execution -> new EarlierCall(
@@ -293,7 +397,7 @@ public final class AgentLoop {
                             effectOf(execution.toolName()),
                             execution.status().ran()))
                     .toList();
-            return new ProposedCall(call.name(), call.arguments(), tool.spec().effect(), earlier);
+            return new ProposedCall(call.name(), call.arguments(), tool.spec().effect(), earlier, approved);
         }
 
         private SideEffect effectOf(String toolName) {

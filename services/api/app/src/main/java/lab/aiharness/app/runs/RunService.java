@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lab.aiharness.app.config.WorkerProperties;
@@ -21,6 +22,7 @@ import lab.aiharness.app.runs.RunStore.StoredRun;
 import lab.aiharness.core.gateway.ModelOptions;
 import lab.aiharness.core.loop.AgentLoop;
 import lab.aiharness.core.loop.NextPiece;
+import lab.aiharness.core.loop.PendingApproval;
 import lab.aiharness.core.loop.RunRequest;
 import lab.aiharness.core.loop.RunState;
 import lab.aiharness.core.prompt.SystemPrompt;
@@ -202,6 +204,41 @@ public class RunService {
     }
 
     /**
+     * Records a person's decision on the tool call a paused run waits for, and queues the run
+     * again in the same transaction: a worker then runs the call or tells the model it was
+     * declined. Nothing runs here.
+     *
+     * @param note what the person adds; the model reads it if the call is declined
+     * @return the run, queued again, or empty if there is no run with this id
+     * @throws NotAwaitingApprovalException if the run isn't waiting for a decision
+     */
+    public Optional<StoredRun> decide(UUID id, boolean approve, @Nullable String note) {
+        Optional<StoredRun> found = store.find(id);
+        if (found.isEmpty()) {
+            return found;
+        }
+        StoredRun run = found.get();
+        if (run.status() != RunStatus.AWAITING_APPROVAL) {
+            throw new NotAwaitingApprovalException(run);
+        }
+        RunState decided = loop.decide(run.state(), approve, note);
+        PendingApproval approval = Objects.requireNonNull(decided.approval());
+        try {
+            StoredRun queued = transaction.execute(tx -> {
+                StoredRun saved = store.save(
+                        run, RunStatus.QUEUED, decided, clock.instant(), List.of(RunEvents.decided(approval)));
+                queue.enqueue(id);
+                return saved;
+            });
+            log.info("Run {}: call {} {}", id, approval.callId(), approve ? "approved" : "declined");
+            return Optional.of(queued);
+        } catch (StaleRunException e) {
+            // Cancelled, or decided by someone else, in between.
+            throw new NotAwaitingApprovalException(store.find(id).orElseThrow());
+        }
+    }
+
+    /**
      * Does one piece of a claimed job's run and saves it, with the run's next job, in one
      * transaction. A piece that throws is handed back to be tried again later; after
      * {@code harness.worker.max-attempts} tries the run is failed.
@@ -217,9 +254,12 @@ public class RunService {
             giveUp(found, job.attempt() - 1); // the earlier tries' workers died before saving
             return;
         }
+        RunRequest request =
+                request(prompt(), found.question()).forRun(found.id().toString());
         StoredRun run;
         try {
-            run = announce(found, job, workerId);
+            // A call that waits for a person doesn't start: nothing to announce.
+            run = loop.pausesNext(request, found.state()) ? found : announce(found, job, workerId);
         } catch (StaleRunException e) {
             log.info("Run {} changed before its next piece started; the piece is skipped", found.id());
             return;
@@ -228,8 +268,7 @@ public class RunService {
         RunState next;
         Heartbeat heartbeat = Heartbeat.start(queue, job.runId(), workerId, worker);
         try {
-            next = loop.advance(
-                    request(prompt(), run.question()).forRun(run.id().toString()), run.state());
+            next = loop.advance(request, run.state());
         } catch (RuntimeException e) {
             failed(run, job, workerId, e);
             return;
@@ -245,13 +284,16 @@ public class RunService {
                         next,
                         now,
                         RunEvents.between(run.state(), next, Duration.between(started, now)));
-                if (next.finished()) {
-                    queue.remove(job.runId());
+                if (next.finished() || next.awaitingApproval()) {
+                    queue.remove(job.runId()); // a paused run gets a job again once a person decides
                 } else {
                     queue.next(job.runId());
                 }
                 return s;
             });
+            if (next.awaitingApproval()) {
+                log.info("Run {} paused: a tool call waits for approval", saved.id());
+            }
             if (next.finished()) {
                 log.info(
                         "Run {} {} after {} model calls, {} tokens",

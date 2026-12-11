@@ -22,10 +22,10 @@ public record ArgumentRule(String name, String tool, Function<JsonObject, Option
     }
 
     @Override
-    public Optional<Decision.Deny> check(ProposedCall call) {
+    public Optional<Decision> check(ProposedCall call) {
         if (!call.tool().equals(tool)) {
             return Optional.empty();
         }
-        return problem.apply(call.arguments()).map(reason -> new Decision.Deny(name, reason));
+        return problem.apply(call.arguments()).<Decision>map(reason -> new Decision.Deny(name, reason));
     }
 }

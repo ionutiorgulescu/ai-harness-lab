@@ -58,6 +58,8 @@ export function hops(event: RunEvent): Hop[] {
         { edge: `api-${toolTarget(event.data.tool)}`, back: true, traffic: 'tool' },
         ...SAVED,
       ];
+    case 'approval.requested': // the run pauses: nothing goes out until a person decides
+    case 'approval.decided':
     case 'run.finished':
     case 'run.cancelled':
     case 'run.failed':

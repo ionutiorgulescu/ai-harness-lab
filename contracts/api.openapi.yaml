@@ -151,7 +151,7 @@ paths:
       operationId: cancelRun
       tags: [runs]
       summary: Cancel a run
-      description: Stops a queued or running run. A late reply from the model is thrown away.
+      description: Stops a run that hasn't finished. A late reply from the model is thrown away.
       responses:
         '200':
           description: The cancelled run.
@@ -165,6 +165,41 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: The run has already finished.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /runs/{id}/approval:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: decideApproval
+      tags: [runs]
+      summary: Approve or deny the tool call a paused run waits on
+      description: |
+        A run whose status is `awaiting_approval` waits for a person to decide on one tool call
+        (`pendingApproval`). The decision queues the run again: an approved call then runs (the
+        policy's hard limits still apply); a denied one doesn't, and the model reads the note.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+      responses:
+        '200':
+          description: The run, queued again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The run isn't waiting for a decision.
           content:
             application/problem+json:
               schema:
@@ -272,9 +307,10 @@ components:
 
     RunStatus:
       type: string
-      enum: [queued, running, answered, stopped, failed, cancelled]
+      enum: [queued, running, awaiting_approval, answered, stopped, failed, cancelled]
       description: |
         `queued → running → answered | stopped | failed | cancelled`. The last four are final.
+        `awaiting_approval`: paused until a person decides on a tool call; then `queued` again.
         `stopped` means the run ended on a limit or a model failure (see `stopReason`);
         `failed` means a bug ended it.
 
@@ -311,6 +347,42 @@ components:
         createdAt:
           type: string
           format: date-time
+        pendingApproval:
+          $ref: '#/components/schemas/PendingApproval'
+
+    PendingApproval:
+      type: object
+      description: The tool call a paused run waits on. Present while the status is `awaiting_approval`.
+      required: [callId, tool, arguments, rule, reason, requestedAt]
+      properties:
+        callId:
+          type: string
+        tool:
+          type: string
+        arguments:
+          type: object
+          additionalProperties: true
+          description: The call's arguments, as the model wrote them.
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
+        reason:
+          type: string
+          description: Why the policy asks a person, in words.
+        requestedAt:
+          type: string
+          format: date-time
+
+    ApprovalRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, deny]
+        note:
+          type: string
+          maxLength: 500
+          description: Optional. When the call is denied, the model reads it.
 
     RunPage:
       type: object
@@ -367,7 +439,9 @@ components:
 
     PolicyRule:
       type: string
-      description: The policy check that refused a call, for the audit.
+      description: |
+        The policy check that refused a call, or asked a person to approve it, for the audit.
+        `person`: someone denied the call.
       example: write-budget
 
     Step:
@@ -439,6 +513,8 @@ components:
         - $ref: '#/components/schemas/ModelRepliedEvent'
         - $ref: '#/components/schemas/ToolStartedEvent'
         - $ref: '#/components/schemas/ToolFinishedEvent'
+        - $ref: '#/components/schemas/ApprovalRequestedEvent'
+        - $ref: '#/components/schemas/ApprovalDecidedEvent'
         - $ref: '#/components/schemas/RunFinishedEvent'
         - $ref: '#/components/schemas/RunCancelledEvent'
         - $ref: '#/components/schemas/RunFailedEvent'
@@ -450,6 +526,8 @@ components:
           model.replied: '#/components/schemas/ModelRepliedEvent'
           tool.started: '#/components/schemas/ToolStartedEvent'
           tool.finished: '#/components/schemas/ToolFinishedEvent'
+          approval.requested: '#/components/schemas/ApprovalRequestedEvent'
+          approval.decided: '#/components/schemas/ApprovalDecidedEvent'
           run.finished: '#/components/schemas/RunFinishedEvent'
           run.cancelled: '#/components/schemas/RunCancelledEvent'
           run.failed: '#/components/schemas/RunFailedEvent'
@@ -522,6 +600,28 @@ components:
               const: tool.finished
             data:
               $ref: '#/components/schemas/ToolFinishedData'
+
+    ApprovalRequestedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: approval.requested
+            data:
+              $ref: '#/components/schemas/ApprovalRequestedData'
+
+    ApprovalDecidedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: approval.decided
+            data:
+              $ref: '#/components/schemas/ApprovalDecidedData'
 
     RunFinishedEvent:
       allOf:
@@ -654,6 +754,34 @@ components:
           minimum: 0
         rule:
           $ref: '#/components/schemas/PolicyRule'
+
+    ApprovalRequestedData:
+      type: object
+      description: The run paused; the call waits for a person.
+      required: [step, callId, tool, rule]
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        callId:
+          type: string
+        tool:
+          type: string
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
+
+    ApprovalDecidedData:
+      type: object
+      description: A person decided; the run is queued again.
+      required: [callId, tool, decision]
+      properties:
+        callId:
+          type: string
+        tool:
+          type: string
+        decision:
+          type: string
+          enum: [approve, deny]
 
     RunFinishedData:
       type: object

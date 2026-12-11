@@ -29,6 +29,7 @@ function RunConsole({ runId }: { runId: string }) {
   const run = useQuery({ queryKey: ['run', runId], queryFn: () => getRun(runId) });
   const { events, connection } = useRunEvents(runId);
   const running = run.data?.status === 'queued' || run.data?.status === 'running';
+  const paused = run.data?.status === 'awaiting_approval'; // the clock stops while a person decides
   const now = useNow(running);
   const replay = useReplay(events);
 
@@ -82,7 +83,7 @@ function RunConsole({ runId }: { runId: string }) {
           time,
         ]}
         action={
-          running && (
+          (running || paused) && (
             <button
               type="button"
               className={ui.danger}

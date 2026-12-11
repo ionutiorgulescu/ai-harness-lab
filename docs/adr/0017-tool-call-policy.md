@@ -28,8 +28,23 @@ decision has to be on record.
   the run's earlier calls), not the loop's state, so the two packages don't depend on each
   other.
 
-A third decision, "needs approval", comes with block 4.2's approvals: it pauses the run, which
-needs a status, an API and a place in the queue.
+### Approvals (4.2.2)
+
+- **A third decision, `NeedsApproval`.** Rule `money-needs-approval` asks a person for every
+  call that moves money (paper money). A refusal wins over a request for approval, and an
+  approval doesn't lift a refusal: a person can't approve a call past a hard limit.
+- **The run pauses in its state.** `RunState.approval` holds the waiting call (arguments, rule,
+  reason, when). The step stays in progress with the call not yet handled, so nothing ran. The
+  run's status is `awaiting_approval`, and it has no job in the queue: no worker touches it,
+  for as long as it waits, through restarts.
+- **`POST /runs/{id}/approval`** (`approve` or `deny`, with an optional note) records the
+  decision in the state and queues the run again, in one transaction. The next piece runs an
+  approved call, or saves a denied one as `DENIED` with rule `person`; the model reads the note.
+  Deciding on a run that isn't waiting is a 409.
+- **The record is the run itself:** the state and the events `approval.requested` and
+  `approval.decided`. There is no separate approvals table.
+- **A piece that only pauses is not announced** (`AgentLoop.pausesNext`): no `tool.started`
+  for a call that waits for a person.
 
 ## Consequences
 

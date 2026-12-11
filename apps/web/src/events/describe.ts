@@ -58,6 +58,18 @@ export function describe(event: RunEvent): { title: string; detail: string; tone
         tone: d.status === 'answered' ? 'ok' : 'bad',
       };
     }
+    case 'approval.requested':
+      return {
+        title: 'approval.requested',
+        detail: `${event.data.tool} · waits for a person · rule ${event.data.rule}`,
+        tone: 'start',
+      };
+    case 'approval.decided':
+      return {
+        title: 'approval.decided',
+        detail: `${event.data.tool} · ${event.data.decision === 'approve' ? 'approved' : 'denied'} by a person`,
+        tone: event.data.decision === 'approve' ? 'ok' : 'bad',
+      };
     case 'run.cancelled':
       return { title: 'run.cancelled', detail: 'stopped on request', tone: 'bad' };
     case 'run.failed':

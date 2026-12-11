@@ -66,4 +66,27 @@ class PolicyTest {
         assertThat(rule.check(new ProposedCall("place_order", NO_ARGUMENTS, SideEffect.MONEY, Collections.emptyList())))
                 .contains(new Decision.Deny("no-orders", "no orders today"));
     }
+
+    @Test
+    void a_money_call_waits_for_a_person_unless_one_approved_it() {
+        Policy policy = new Policy(List.of(new MoneyNeedsApproval()));
+
+        assertThat(policy.decide(call(SideEffect.MONEY)))
+                .isEqualTo(new Decision.NeedsApproval(
+                        "money-needs-approval", "It moves money (paper money): a person decides"));
+        assertThat(policy.decide(new ProposedCall("record_trade", NO_ARGUMENTS, SideEffect.MONEY, List.of(), true)))
+                .isEqualTo(Decision.ALLOW);
+        assertThat(policy.decide(call(SideEffect.WRITE))).isEqualTo(Decision.ALLOW);
+    }
+
+    @Test
+    void a_refusal_wins_over_approval_whatever_the_order_and_even_once_approved() {
+        Policy policy = new Policy(List.of(new MoneyNeedsApproval(), new WriteBudget(1)));
+        EarlierCall[] oneChangeMade = {wrote(true)};
+
+        assertThat(policy.decide(call(SideEffect.MONEY, oneChangeMade))).isInstanceOf(Decision.Deny.class);
+        assertThat(policy.decide(
+                        new ProposedCall("record_trade", NO_ARGUMENTS, SideEffect.MONEY, List.of(oneChangeMade), true)))
+                .isInstanceOf(Decision.Deny.class);
+    }
 }

@@ -1,6 +1,7 @@
 package lab.aiharness.core.loop;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +56,7 @@ public final class RunStateCodec {
                 .put("usage", usage(state.usage()))
                 .put("activeTime", state.activeTime().toString())
                 .put("outcome", state.outcome() == null ? JsonNull.INSTANCE : outcome(state.outcome()))
+                .put("approval", state.approval() == null ? JsonNull.INSTANCE : approval(state.approval()))
                 .build();
     }
 
@@ -79,7 +81,8 @@ public final class RunStateCodec {
                 counts,
                 readUsage(in.object("usage")),
                 in.duration("activeTime"),
-                in.nullable("outcome", RunStateCodec::readOutcome));
+                in.nullable("outcome", RunStateCodec::readOutcome),
+                in.optional("approval", RunStateCodec::readApproval)); // added after format 1 was first saved
     }
 
     // --- Writing -----------------------------------------------------------------------------
@@ -164,6 +167,23 @@ public final class RunStateCodec {
                 .put("elapsed", execution.elapsed().toString())
                 .put("crash", text(execution.crash()))
                 .put("rule", text(execution.rule()))
+                .build();
+    }
+
+    private static Json approval(PendingApproval approval) {
+        return JsonObject.builder()
+                .put("callId", approval.callId())
+                .put("tool", approval.tool())
+                .put("arguments", approval.arguments())
+                .put("rule", approval.rule())
+                .put("reason", approval.reason())
+                .put("requestedAt", approval.requestedAt().toString())
+                .put(
+                        "verdict",
+                        approval.verdict() == null
+                                ? JsonNull.INSTANCE
+                                : new JsonString(approval.verdict().name()))
+                .put("note", text(approval.note()))
                 .build();
     }
 
@@ -253,6 +273,18 @@ public final class RunStateCodec {
                 in.optionalString("rule")); // added after format 1 was first saved
     }
 
+    private static PendingApproval readApproval(Reader in) {
+        return new PendingApproval(
+                in.string("callId"),
+                in.string("tool"),
+                in.object("arguments").json,
+                in.string("rule"),
+                in.string("reason"),
+                in.instant("requestedAt"),
+                in.value("verdict") instanceof JsonNull ? null : in.constant("verdict", PendingApproval.Verdict.class),
+                in.nullableString("note"));
+    }
+
     private static Usage readUsage(Reader in) {
         return new Usage(in.integer("promptTokens"), in.integer("completionTokens"));
     }
@@ -307,6 +339,15 @@ public final class RunStateCodec {
             throw problem(name, "not a number");
         }
 
+        Instant instant(String name) {
+            String text = string(name);
+            try {
+                return Instant.parse(text);
+            } catch (DateTimeParseException e) {
+                throw problem(name, "not an instant: '" + text + "'");
+            }
+        }
+
         Duration duration(String name) {
             String text = string(name);
             try {
@@ -334,6 +375,11 @@ public final class RunStateCodec {
 
         <T> @Nullable T nullable(String name, Function<Reader, T> read) {
             return value(name) instanceof JsonNull ? null : read.apply(object(name));
+        }
+
+        /** Like {@link #nullable}, for a field states saved earlier don't have. */
+        <T> @Nullable T optional(String name, Function<Reader, T> read) {
+            return json.get(name).isEmpty() ? null : nullable(name, read);
         }
 
         <T> List<T> list(String name, Function<Reader, T> read) {

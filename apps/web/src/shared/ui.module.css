@@ -95,6 +95,12 @@
   box-shadow: 0 0 18px rgba(77, 226, 255, 0.25);
 }
 
+.chip[data-status='awaiting_approval'] {
+  color: var(--amber);
+  border-color: rgba(255, 181, 71, 0.55);
+  box-shadow: 0 0 18px rgba(255, 181, 71, 0.25);
+}
+
 .chip[data-status='answered'] {
   color: var(--mint);
   border-color: rgba(61, 255, 176, 0.5);

@@ -7,6 +7,8 @@ export const EVENT_TYPES: readonly RunEventType[] = [
   'model.replied',
   'tool.started',
   'tool.finished',
+  'approval.requested',
+  'approval.decided',
   'run.finished',
   'run.cancelled',
   'run.failed',

@@ -21,4 +21,17 @@ public sealed interface Decision {
             requireNonNull(reason, "reason");
         }
     }
+
+    /**
+     * The call waits for a person: the run pauses until someone approves or denies it.
+     *
+     * @param rule the rule that asks for approval, for the audit
+     * @param reason why, as the person deciding will read it
+     */
+    record NeedsApproval(String rule, String reason) implements Decision {
+        public NeedsApproval {
+            requireNonNull(rule, "rule");
+            requireNonNull(reason, "reason");
+        }
+    }
 }

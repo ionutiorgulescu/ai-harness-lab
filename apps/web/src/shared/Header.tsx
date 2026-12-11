@@ -38,7 +38,7 @@ export function Header({
       {action}
       {status && (
         <span className={ui.chip} data-status={status} role="status">
-          {status}
+          {status.replace('_', ' ')}
         </span>
       )}
     </header>

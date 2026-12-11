@@ -72,6 +72,20 @@ function Reply({ run }: { run: Run }) {
           <span />
         </span>
       );
+    case 'awaiting_approval': {
+      const waiting = run.pendingApproval;
+      return (
+        <p className={styles.text}>
+          Waiting for a person to approve <code>{waiting?.tool}</code>
+          {waiting && (
+            <>
+              {' '}
+              with <code>{JSON.stringify(waiting.arguments)}</code>: {waiting.reason}.
+            </>
+          )}
+        </p>
+      );
+    }
     case 'answered':
       // The answer is Markdown written by the model: rendered without raw HTML, so it can't
       // inject markup or scripts.

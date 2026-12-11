@@ -34,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The block's promise, tested for real: the service is killed with SIGKILL in the middle of a run
  * (no shutdown hooks, nothing saved on the way out), a new process starts, and the run finishes
- * with every saved piece kept and the side effect done once. The service runs as its own process
+ * with every saved piece kept and the side effect done once. The run is killed twice: while it
+ * waits for a person to approve its trade, and while the approved trade runs. The service runs as its own process
  * ({@link RestartTestApp}) against Testcontainers' Postgres and the Python gateway's image playing
  * a script. Run with {@code ./gradlew :app:restartTest}.
  */
@@ -64,55 +65,70 @@ class RestartTest {
     void killed_mid_run_and_restarted_the_run_finishes_and_the_trade_is_recorded_once() throws Exception {
         GATEWAY.start();
         int firstPort = freePort();
-        Process first = start("first", firstPort, Duration.ofMinutes(5)); // its broker never answers in time
+        Process first = start("first", firstPort, Duration.ZERO);
         String key = "restart-" + UUID.randomUUID();
 
         HttpResponse<String> posted = post(firstPort, key);
         assertThat(posted.statusCode()).isEqualTo(202);
         String id = JSON.readTree(posted.body()).get("id").asString();
 
-        // A client follows the run on the first process...
-        List<String> seenBefore = new CopyOnWriteArrayList<>();
-        Thread client = Thread.ofVirtual().start(() -> follow(firstPort, id, null, seenBefore));
-        // ...the model asks for a trade, the trade is recorded, and while the broker is slow...
-        waitFor(() -> trades(id) == 1, Duration.ofSeconds(60), "the trade to be recorded");
-        // ...the process is killed.
-        first.destroyForcibly();
-        assertThat(first.waitFor()).isEqualTo(137); // 128 + 9: killed by SIGKILL
-        client.join(Duration.ofSeconds(10));
-        // However far the client got (the stream sends what's saved every 250 ms), it has a start.
-        List<String> idsBefore = ids(seenBefore);
-        assertThat(idsBefore).isNotEmpty().startsWith("1");
+        // A client follows the run. The model asks for a trade, which waits for a person...
+        List<String> seenFirst = new CopyOnWriteArrayList<>();
+        Thread client = Thread.ofVirtual().start(() -> follow(firstPort, id, null, seenFirst));
+        waitFor(() -> status(firstPort, id).equals("awaiting_approval"), Duration.ofSeconds(60), "the pause");
+        waitFor(() -> events(seenFirst).contains("approval.requested"), Duration.ofSeconds(5), "the client");
+        // ...and while nobody has decided, the process is killed.
+        kill(first, client);
 
-        // A new process starts. Once the dead one's lease runs out, it takes the run over.
+        // The pause survives: a new process (with a slow broker) finds the run still waiting.
         int secondPort = freePort();
-        start("second", secondPort, Duration.ZERO);
-        List<String> seenAfter = new ArrayList<>();
-        follow(secondPort, id, idsBefore.getLast(), seenAfter); // the client reconnects
+        Process second = start("second", secondPort, Duration.ofMinutes(5));
+        assertThat(status(secondPort, id)).isEqualTo("awaiting_approval");
+        assertThat(trades(id)).isZero();
+        List<String> seenSecond = new CopyOnWriteArrayList<>();
+        String lastFirst = ids(seenFirst).getLast();
+        client = Thread.ofVirtual().start(() -> follow(secondPort, id, lastFirst, seenSecond));
 
-        // The client saw every event exactly once, in order, across the two processes.
-        List<String> allIds = new ArrayList<>(idsBefore);
-        allIds.addAll(ids(seenAfter));
+        // A person approves it there. The trade is recorded and, while the broker is slow, the
+        // process is killed again.
+        assertThat(approve(secondPort, id).statusCode()).isEqualTo(200);
+        waitFor(() -> trades(id) == 1, Duration.ofSeconds(60), "the trade to be recorded");
+        kill(second, client);
+
+        // A third process takes the run over once the dead one's lease runs out, and finishes it.
+        int thirdPort = freePort();
+        start("third", thirdPort, Duration.ZERO);
+        List<String> seenThird = new ArrayList<>();
+        List<String> idsSoFar = new ArrayList<>(ids(seenFirst));
+        idsSoFar.addAll(ids(seenSecond));
+        follow(thirdPort, id, idsSoFar.getLast(), seenThird); // the client reconnects
+
+        // The client saw every event exactly once, in order, across the three processes.
+        List<String> allIds = new ArrayList<>(idsSoFar);
+        allIds.addAll(ids(seenThird));
         assertThat(allIds)
                 .containsExactlyElementsOf(IntStream.rangeClosed(1, allIds.size())
                         .mapToObj(Integer::toString)
                         .toList());
-        List<String> allEvents = new ArrayList<>(events(seenBefore));
-        allEvents.addAll(events(seenAfter));
-        assertThat(allEvents) // one model.replied before the kill: that reply wasn't asked for again
+        List<String> allEvents = new ArrayList<>(events(seenFirst));
+        allEvents.addAll(events(seenSecond));
+        allEvents.addAll(events(seenThird));
+        assertThat(allEvents) // one model.replied before the kills: that reply wasn't asked for again
                 .containsExactly(
                         "run.created",
                         "model.started",
                         "model.replied",
-                        "tool.started", // the first process starts the trade and is killed
-                        "tool.started", // the second one takes it over
+                        "approval.requested", // the first process pauses the run, and is killed
+                        "approval.decided", // a person approves it on the second
+                        "tool.started", // the second process starts the trade and is killed
+                        "tool.started", // the third one takes it over
                         "tool.finished",
                         "model.started",
                         "model.replied",
                         "run.finished");
         // Each announcement says who did it: another process, on the second try.
         List<JsonNode> toolStarted = new ArrayList<>();
-        get(secondPort, "/runs/" + id + "/events").forEach(event -> {
+        get(thirdPort, "/runs/" + id + "/events").forEach(event -> {
             if (event.get("type").asString().equals("tool.started")) {
                 toolStarted.add(event.get("data"));
             }
@@ -121,10 +137,10 @@ class RestartTest {
         assertThat(toolStarted.get(0).get("worker").asString())
                 .isNotEqualTo(toolStarted.get(1).get("worker").asString());
 
-        JsonNode run = get(secondPort, "/runs/" + id);
+        JsonNode run = get(thirdPort, "/runs/" + id);
         assertThat(run.get("status").asString()).isEqualTo("answered");
         assertThat(run.get("answer").asString()).isEqualTo("Bought 10 KO on paper.");
-        // The model was asked twice in all: its first reply, saved before the kill, was kept.
+        // The model was asked twice in all: its first reply, saved before the kills, was kept.
         assertThat(run.get("steps")).hasSize(2);
         JsonNode trade = run.get("steps").get(0).get("toolCalls").get(0);
         assertThat(trade.get("tool").asString()).isEqualTo("record_trade");
@@ -134,9 +150,36 @@ class RestartTest {
         assertThat(trades(id)).isEqualTo(1);
 
         // The client's retry of the original request, to the new process: the same run.
-        HttpResponse<String> retried = post(secondPort, key);
+        HttpResponse<String> retried = post(thirdPort, key);
         assertThat(JSON.readTree(retried.body()).get("id").asString()).isEqualTo(id);
         assertThat(retried.headers().firstValue("idempotent-replayed")).hasValue("true");
+    }
+
+    /** SIGKILL: no shutdown hooks, nothing saved on the way out. The client's stream ends. */
+    private static void kill(Process process, Thread client) throws InterruptedException {
+        process.destroyForcibly();
+        assertThat(process.waitFor()).isEqualTo(137); // 128 + 9: killed by SIGKILL
+        client.join(Duration.ofSeconds(10));
+    }
+
+    private static String status(int port, String id) {
+        try {
+            return get(port, "/runs/" + id).get("status").asString();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static HttpResponse<String> approve(int port, String id) throws IOException, InterruptedException {
+        return HTTP.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/runs/" + id + "/approval"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"decision\": \"approve\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     /** Starts the service as a separate JVM and waits until it is healthy. */
