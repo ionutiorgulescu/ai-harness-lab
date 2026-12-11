@@ -151,24 +151,100 @@ describe('a run, live', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
-  it('shows a paused run waiting for a person, which can still be cancelled', async () => {
-    current = run({
-      status: 'awaiting_approval',
-      pendingApproval: {
-        callId: 'call_1',
-        tool: 'record_trade',
-        arguments: { symbol: 'KO', quantity: 10 },
-        rule: 'money-needs-approval',
-        reason: 'It moves money (paper money): a person decides',
-        requestedAt: '2026-12-10T09:30:05.000Z',
-      },
-    });
-    renderApp(`/runs/${RUN_ID}`);
+  describe('a paused run', () => {
+    const paused = () =>
+      run({
+        status: 'awaiting_approval',
+        pendingApproval: {
+          callId: 'call_1',
+          tool: 'place_paper_order',
+          arguments: { symbol: 'KO', side: 'buy', quantity: 10 },
+          rule: 'money-needs-approval',
+          reason: 'It moves money (paper money): a person decides',
+          requestedAt: '2026-12-10T09:30:05.000Z',
+        },
+      });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('awaiting approval');
-    expect(await screen.findByText(/Waiting for a person to approve/)).toHaveTextContent(
-      'record_trade with {"symbol":"KO","quantity":10}: It moves money (paper money): a person decides.',
-    );
-    expect(screen.getByRole('button', { name: 'CANCEL' })).toBeInTheDocument();
+    const approvals = () =>
+      fetch.mock.calls
+        .map(([request]) => request)
+        .filter((request) => new URL(request.url).pathname === `/api/runs/${RUN_ID}/approval`);
+
+    beforeEach(() => {
+      current = paused();
+      fetch.mockImplementation((request) =>
+        Promise.resolve(
+          isRunsList(request)
+            ? json({ items: [] })
+            : request.method === 'POST'
+              ? json({ ...current, status: 'queued', pendingApproval: undefined })
+              : json(current),
+        ),
+      );
+    });
+
+    it('shows the call in words, with why it waits, and can still be cancelled', async () => {
+      renderApp(`/runs/${RUN_ID}`);
+
+      expect(await screen.findByRole('status')).toHaveTextContent('awaiting approval');
+      const card = await screen.findByRole('region', { name: 'Approval' });
+      expect(screen.getByText('AGENT · AWAITING APPROVAL · 0 STEPS')).toBeInTheDocument();
+      expect(card).toHaveTextContent('Buy 10 KO');
+      expect(card).toHaveTextContent('It moves money (paper money): a person decides.');
+      expect(card).toHaveTextContent('toolplace_paper_ordersymbolKOsidebuyquantity10');
+      expect(screen.getByRole('button', { name: 'CANCEL' })).toBeInTheDocument();
+    });
+
+    it('approves the call, and the run carries on', async () => {
+      renderApp(`/runs/${RUN_ID}`);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'APPROVE' }));
+
+      const [request] = approvals();
+      expect(await found(request, 'an approval').json()).toEqual({ decision: 'approve' });
+      expect(await screen.findByRole('status')).toHaveTextContent('queued');
+      expect(screen.queryByRole('region', { name: 'Approval' })).not.toBeInTheDocument();
+    });
+
+    it('denies the call with a note for the agent', async () => {
+      renderApp(`/runs/${RUN_ID}`);
+
+      await userEvent.type(
+        await screen.findByLabelText('Note for the agent (optional)'),
+        '  Not today  ',
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'DENY' }));
+
+      const [request] = approvals();
+      expect(await found(request, 'an approval').json()).toEqual({
+        decision: 'deny',
+        note: 'Not today',
+      });
+    });
+
+    it('says so when someone else decided first', async () => {
+      fetch.mockImplementation((request) =>
+        Promise.resolve(
+          request.method === 'POST'
+            ? json(
+                {
+                  title: 'Conflict',
+                  status: 409,
+                  detail: `Run ${RUN_ID} is queued, not waiting for an approval`,
+                },
+                409,
+              )
+            : isRunsList(request)
+              ? json({ items: [] })
+              : json(current),
+        ),
+      );
+      renderApp(`/runs/${RUN_ID}`);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'APPROVE' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('not waiting for an approval');
+      expect(screen.getByRole('button', { name: 'APPROVE' })).toBeEnabled(); // free to try again
+    });
   });
 });

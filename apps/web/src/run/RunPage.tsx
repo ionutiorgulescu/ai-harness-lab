@@ -34,7 +34,7 @@ function RunConsole({ runId }: { runId: string }) {
   const replay = useReplay(events);
 
   useEffect(() => {
-    thread.add(runId); // a run opened by its URL joins the conversation too
+    thread.open(runId); // opened by its URL or from the list: on its own, unless already here
   }, [thread, runId]);
 
   // Each event changes the run (a step, a tool result, the answer): read it again. A finished

@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useThread } from '../app/thread';
 import ui from '../shared/ui.module.css';
 import { Header } from '../shared/Header';
 import layout from '../shared/page.module.css';
@@ -8,8 +10,13 @@ const EXAMPLES = [
   "Is NVDA's price above its 200-day moving average?",
 ];
 
-/** `/`: nothing asked yet. The question box is at the bottom of every page. */
+/**
+ * `/`: nothing asked yet, a new conversation ("+ new" leads here). The question box is at the
+ * bottom of every page.
+ */
 export function HomePage() {
+  const { clear } = useThread();
+  useEffect(clear, [clear]);
   return (
     <main className={layout.page}>
       <Header />

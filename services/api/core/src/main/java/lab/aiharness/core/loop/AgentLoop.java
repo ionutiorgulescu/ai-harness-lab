@@ -125,14 +125,15 @@ public final class AgentLoop {
     }
 
     /**
-     * Whether the next {@link #advance} will only pause the run: its next piece is a tool call the
-     * policy sends to a person. Nothing starts then, so a worker shouldn't announce the piece.
+     * Whether the next {@link #advance} starts work a watcher should see: a model call, or a tool
+     * call that will run. Not a call the policy sends to a person, or one the policy or a person
+     * refuses: nothing starts then, so a worker announces nothing ({@code tool.started}).
      */
-    public boolean pausesNext(RunRequest request, RunState state) {
+    public boolean startsWorkNext(RunRequest request, RunState state) {
         if (state.finished() || state.awaitingApproval()) {
             return false;
         }
-        return new Piece(request, state).pauses();
+        return new Piece(request, state).startsWork();
     }
 
     /**
@@ -244,21 +245,22 @@ public final class AgentLoop {
             }
         }
 
-        /** Whether this piece would only pause the run: see {@link AgentLoop#pausesNext}. */
-        boolean pauses() {
+        /** Whether this piece starts work: see {@link AgentLoop#startsWorkNext}. */
+        boolean startsWork() {
             Step step = current;
             if (step == null) {
-                return false;
+                return true; // a model call
             }
             ToolCall call = step.reply().toolCalls().get(NextPiece.nextCallIndex(step));
-            if (approval != null && approval.callId().equals(call.id())) {
-                return false; // a person has decided: it runs, or is refused
+            PendingApproval decided = approval != null && approval.callId().equals(call.id()) ? approval : null;
+            if (decided != null && decided.verdict() == PendingApproval.Verdict.DENIED) {
+                return false; // a person declined it
             }
             return request.toolbox()
                     .find(call.name())
-                    .map(tool -> policy.decide(proposed(call, tool, step.toolExecutions(), false))
-                            instanceof Decision.NeedsApproval)
-                    .orElse(false);
+                    .map(tool -> policy.decide(proposed(call, tool, step.toolExecutions(), decided != null))
+                            instanceof Decision.Allow)
+                    .orElse(false); // no such tool: nothing to start
         }
 
         /**

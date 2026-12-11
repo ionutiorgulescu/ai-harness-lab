@@ -43,8 +43,9 @@ decision has to be on record.
   Deciding on a run that isn't waiting is a 409.
 - **The record is the run itself:** the state and the events `approval.requested` and
   `approval.decided`. There is no separate approvals table.
-- **A piece that only pauses is not announced** (`AgentLoop.pausesNext`): no `tool.started`
-  for a call that waits for a person.
+- **Only work that starts is announced** (`AgentLoop.startsWorkNext`): no `tool.started` for a
+  call that waits for a person, or that the policy or a person refuses. Its `tool.finished`
+  (`DENIED`) is its only event.
 
 ## Consequences
 

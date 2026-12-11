@@ -258,8 +258,8 @@ public class RunService {
                 request(prompt(), found.question()).forRun(found.id().toString());
         StoredRun run;
         try {
-            // A call that waits for a person doesn't start: nothing to announce.
-            run = loop.pausesNext(request, found.state()) ? found : announce(found, job, workerId);
+            // A call that waits for a person, or is refused, doesn't start: nothing to announce.
+            run = loop.startsWorkNext(request, found.state()) ? announce(found, job, workerId) : found;
         } catch (StaleRunException e) {
             log.info("Run {} changed before its next piece started; the piece is skipped", found.id());
             return;

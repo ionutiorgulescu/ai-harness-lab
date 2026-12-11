@@ -5,6 +5,7 @@ import { getRun } from '../api/client';
 import type { Run } from '../api/types';
 import ui from '../shared/ui.module.css';
 import styles from './Conversation.module.css';
+import { ApprovalCard } from './ApprovalCard';
 import { StepList } from './StepList';
 
 /** The questions asked in this tab and their answers; the one on screen is highlighted. */
@@ -58,7 +59,7 @@ function Exchange({ runId, active }: { runId: string; active: boolean }) {
 
 function agentLabel(run: Run): string {
   const steps = run.steps.length === 1 ? '1 STEP' : `${run.steps.length} STEPS`;
-  return `${run.status.toUpperCase()} · ${steps}`;
+  return `${run.status.replace('_', ' ').toUpperCase()} · ${steps}`;
 }
 
 function Reply({ run }: { run: Run }) {
@@ -72,20 +73,12 @@ function Reply({ run }: { run: Run }) {
           <span />
         </span>
       );
-    case 'awaiting_approval': {
-      const waiting = run.pendingApproval;
-      return (
-        <p className={styles.text}>
-          Waiting for a person to approve <code>{waiting?.tool}</code>
-          {waiting && (
-            <>
-              {' '}
-              with <code>{JSON.stringify(waiting.arguments)}</code>: {waiting.reason}.
-            </>
-          )}
-        </p>
+    case 'awaiting_approval':
+      return run.pendingApproval ? (
+        <ApprovalCard runId={run.id} approval={run.pendingApproval} />
+      ) : (
+        <p className={styles.text}>Waiting for a person to approve a call.</p>
       );
-    }
     case 'answered':
       // The answer is Markdown written by the model: rendered without raw HTML, so it can't
       // inject markup or scripts.

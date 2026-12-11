@@ -12,7 +12,7 @@ class SystemPromptTest {
     void loads_the_research_prompt_from_its_versioned_file() {
         SystemPrompt prompt = SystemPrompt.researchAgent();
 
-        assertThat(prompt.id()).isEqualTo("research-agent@v4");
+        assertThat(prompt.id()).isEqualTo("research-agent@v5");
         assertThat(prompt.text())
                 .startsWith("You are an equity research assistant")
                 .contains("Never")
@@ -32,7 +32,7 @@ class SystemPromptTest {
         SystemPrompt filled = SystemPrompt.researchAgent()
                 .fill(Map.of("today", "2026-12-10", "market_data", "The data covers 2016 to $2026."));
 
-        assertThat(filled.id()).isEqualTo("research-agent@v4");
+        assertThat(filled.id()).isEqualTo("research-agent@v5");
         assertThat(filled.placeholders()).isEmpty();
         assertThat(filled.text())
                 .contains("Today is 2026-12-10.")

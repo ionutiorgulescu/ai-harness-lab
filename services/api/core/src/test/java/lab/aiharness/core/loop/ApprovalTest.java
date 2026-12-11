@@ -68,12 +68,14 @@ class ApprovalTest {
     void a_money_call_pauses_the_run_without_running() {
         gateway.then(calls(call("call_1", "record_trade", trade("KO"))));
 
-        RunState replied = saved(loop().advance(request, loop().start(request)));
-        assertThat(loop().pausesNext(request, replied)).isTrue(); // a worker announces nothing
+        RunState start = loop().start(request);
+        assertThat(loop().startsWorkNext(request, start)).isTrue(); // a model call: announce it
+        RunState replied = saved(loop().advance(request, start));
+        assertThat(loop().startsWorkNext(request, replied)).isFalse(); // it only pauses: nothing starts
 
         RunState paused = advanceUntilItStops(replied);
 
-        assertThat(loop().pausesNext(request, paused)).isFalse();
+        assertThat(loop().startsWorkNext(request, paused)).isFalse(); // waiting: no piece at all
         assertThat(paused.awaitingApproval()).isTrue();
         assertThat(trades).isEmpty();
         PendingApproval approval = paused.approval();
@@ -93,7 +95,7 @@ class ApprovalTest {
         RunState paused = advanceUntilItStops(loop().start(request));
 
         RunState approved = decide(paused, true, null);
-        assertThat(loop().pausesNext(request, approved)).isFalse(); // the call runs: announce it
+        assertThat(loop().startsWorkNext(request, approved)).isTrue(); // the call runs: announce it
 
         RunState done = advanceUntilItStops(approved);
 
@@ -110,7 +112,9 @@ class ApprovalTest {
         gateway.then(calls(call("call_1", "record_trade", trade("KO")))).then(answer("I won't buy KO."));
         RunState paused = advanceUntilItStops(loop().start(request));
 
-        RunState done = advanceUntilItStops(decide(paused, false, "Not today"));
+        RunState refused = decide(paused, false, "Not today");
+        assertThat(loop().startsWorkNext(request, refused)).isFalse(); // refused: nothing starts
+        RunState done = advanceUntilItStops(refused);
 
         assertThat(trades).isEmpty();
         ToolExecution declined = done.steps().getFirst().toolExecutions().getFirst();

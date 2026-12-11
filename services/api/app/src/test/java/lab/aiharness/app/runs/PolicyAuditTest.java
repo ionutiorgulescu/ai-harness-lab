@@ -148,6 +148,7 @@ class PolicyAuditTest {
                 .extracting(data -> data.get("status").asString())
                 .containsExactly("SUCCEEDED", "DENIED");
         assertThat(toolFinished.get(1).get("rule").asString()).isEqualTo("write-budget");
+        assertThat(types(id)).filteredOn("tool.started"::equals).hasSize(1); // the refused call never started
     }
 
     @Test
@@ -208,6 +209,7 @@ class PolicyAuditTest {
         assertThat(declined.get("rule").asString()).isEqualTo("person");
         assertThat(declined.get("observation").asString())
                 .contains("a person declined this call. Their note: Too risky");
+        assertThat(types(id)).doesNotContain("tool.started"); // it never started
     }
 
     @Test

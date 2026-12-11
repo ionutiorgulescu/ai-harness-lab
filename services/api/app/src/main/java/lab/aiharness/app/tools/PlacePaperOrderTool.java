@@ -20,8 +20,9 @@ public final class PlacePaperOrderTool extends PaperTool {
                 account,
                 NAME,
                 "Buys or sells whole shares in the paper account (simulated money, never real) at the"
-                        + " snapshot's latest price. Each order waits for a person to approve it. Only"
-                        + " when the user asks for this trade.",
+                        + " snapshot's latest price. Calling it sends the order to a person, who approves"
+                        + " or declines it; there is nothing to ask first. Only when the user asks for"
+                        + " this trade.",
                 """
                 {"type": "object",
                  "properties": {
