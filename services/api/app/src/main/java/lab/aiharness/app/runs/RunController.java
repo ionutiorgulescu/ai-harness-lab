@@ -1,11 +1,8 @@
 package lab.aiharness.app.runs;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
@@ -19,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,10 +33,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * queued run and its URL; a background worker does the work (ADR 0013). {@code GET /runs/{id}}
  * reads the run as it stands, {@code GET /runs/{id}/events} lists what happened, in order,
  * {@code GET /runs/{id}/events/stream} sends it as it happens, and {@code POST /runs/{id}/cancel}
- * stops it. {@code POST /runs/{id}/approval} approves or denies the tool call a paused run waits
+ * stops it; {@code DELETE /runs/{id}} takes a finished run off the list. {@code POST /runs/{id}/approval} approves or denies the tool call a paused run waits
  * on. A run that stops on a limit is not an error: its
  * status says {@code stopped} and why. Errors are problem responses (RFC 9457): 400 for an
- * invalid question, id, page size or cursor, 404 for an unknown run, 409 for cancelling a finished one or deciding on a run that isn't waiting, 422 for an
+ * invalid question, id, page size or cursor, 404 for an unknown run, 409 for cancelling a finished one, hiding one still going, or deciding on a run that isn't waiting, 422 for an
  * idempotency key sent again with a different question.
  */
 @RestController
@@ -54,9 +52,6 @@ class RunController {
         this.stream = stream;
     }
 
-    /** The request body, validated like a NestJS DTO with class-validator. */
-    record AskRequest(@NotBlank @Size(max = 2_000) String question) {}
-
     /**
      * Queues a question. With an {@code Idempotency-Key} header, sending the same request again
      * (after a timeout, say) returns the run it started, with {@code Idempotent-Replayed: true},
@@ -67,7 +62,7 @@ class RunController {
             @Valid @RequestBody AskRequest request,
             @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
                     @Nullable @Size(min = 1, max = 255) @Pattern(regexp = ".*\\S.*", message = "must not be blank") String idempotencyKey) {
-        return accepted(runs.submit(request.question().strip(), idempotencyKey));
+        return accepted(runs.submit(request.question(), idempotencyKey));
     }
 
     /**
@@ -88,30 +83,30 @@ class RunController {
         return RunResponse.of(runs.cancel(id).orElseThrow(() -> notFound(id)));
     }
 
-    /** A person's decision on a paused run's tool call. */
-    record ApprovalRequest(
-            @NotNull Verdict decision,
-            @Nullable @Size(max = 500) String note) {
-
-        enum Verdict {
-            @JsonProperty("approve")
-            APPROVE,
-            @JsonProperty("deny")
-            DENY
-        }
-    }
-
     /**
      * Approves or denies the call the run waits on, and queues the run again: 200 with the run.
      * Like the run's other changes, it is on record as an event, {@code approval.decided}.
      */
     @PostMapping("/runs/{id}/approval")
     RunResponse decide(@PathVariable UUID id, @Valid @RequestBody ApprovalRequest request) {
-        String note = request.note() == null || request.note().isBlank()
-                ? null
-                : request.note().strip();
-        return RunResponse.of(runs.decide(id, request.decision() == ApprovalRequest.Verdict.APPROVE, note)
-                .orElseThrow(() -> notFound(id)));
+        return RunResponse.of(
+                runs.decide(id, request.approved(), request.note()).orElseThrow(() -> notFound(id)));
+    }
+
+    /**
+     * Takes a finished run off the runs list: 204. The run is hidden, not deleted; it can still be
+     * read by its id, with {@code hiddenAt}. A run still going is a 409: cancel it first.
+     */
+    @DeleteMapping("/runs/{id}")
+    ResponseEntity<Void> hide(@PathVariable UUID id) {
+        return runs.hide(id)
+                .map(hidden -> ResponseEntity.noContent().<Void>build())
+                .orElseThrow(() -> notFound(id));
+    }
+
+    @ExceptionHandler
+    ProblemDetail notFinished(RunNotFinishedException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler

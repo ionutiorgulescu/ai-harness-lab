@@ -46,7 +46,7 @@ paths:
       tags: [runs]
       summary: List runs, newest first
       description: |
-        A page of runs, newest first, each as a short summary. To read on, send the page's
+        A page of runs, newest first, each as a short summary; hidden runs are left out. To read on, send the page's
         `next` back as `cursor`. A cursor continues after the last run you saw, so runs asked
         in the meantime don't shift the pages: nothing is shown twice or skipped.
       parameters:
@@ -145,6 +145,27 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: hideRun
+      tags: [runs]
+      summary: Take a finished run off the list
+      description: |
+        Hides a finished run: the runs list no longer shows it. Nothing is deleted: its events
+        stay on record, and the run can still be read by its id, with `hiddenAt`. Hiding a hidden
+        run again changes nothing. A run still going must be cancelled first.
+      responses:
+        '204':
+          description: The run is hidden.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The run is still going (queued, running or waiting for approval).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /runs/{id}/cancel:
     parameters:
@@ -368,6 +389,10 @@ components:
           format: date-time
         pendingApproval:
           $ref: '#/components/schemas/PendingApproval'
+        hiddenAt:
+          type: string
+          format: date-time
+          description: When the run was taken off the runs list. Absent while it is listed.
 
     PendingApproval:
       type: object

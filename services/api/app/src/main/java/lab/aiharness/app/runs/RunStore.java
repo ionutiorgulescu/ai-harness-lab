@@ -58,7 +58,8 @@ public class RunStore {
             int version,
             Instant createdAt,
             Instant updatedAt,
-            @Nullable Instant finishedAt) {
+            @Nullable Instant finishedAt,
+            @Nullable Instant hiddenAt) {
 
         /** The run's result, once it has finished. */
         public RunResult result() {
@@ -110,7 +111,7 @@ public class RunStore {
                 .param("now", utc(now))
                 .update();
         append(id, 0, now, events);
-        return new StoredRun(id, question, promptId, status, state, 0, now, now, null);
+        return new StoredRun(id, question, promptId, status, state, 0, now, now, null, null);
     }
 
     /**
@@ -157,27 +158,42 @@ public class RunStore {
                 run.version() + 1,
                 run.createdAt(),
                 now,
-                finishedAt);
+                finishedAt,
+                run.hiddenAt());
     }
 
     public Optional<StoredRun> find(UUID id) {
         return jdbc.sql("""
                         select id, question, prompt_id, status, state::text as state, version, created_at,
-                            updated_at, finished_at
+                            updated_at, finished_at, hidden_at
                         from runs where id = :id
                         """).param("id", id).query(RunStore::run).optional();
     }
 
     /**
-     * Up to {@code limit} runs, newest first, starting just after {@code after} (or at the newest
+     * Takes a finished run off the list. Only a finished run: the status check is in the same
+     * statement, so a run can't be hidden while a worker moves it on. Hiding it again keeps the
+     * first time.
+     *
+     * @return whether the run is now hidden (false: it isn't finished)
+     */
+    public boolean hide(UUID id, Instant now) {
+        return jdbc.sql("""
+                        update runs set hidden_at = coalesce(hidden_at, :now)
+                        where id = :id and status not in ('queued', 'running', 'awaiting_approval')
+                        """).param("id", id).param("now", utc(now)).update() == 1;
+    }
+
+    /**
+     * Up to {@code limit} shown runs, newest first, starting just after {@code after} (or at the newest
      * run). Ordered by creation time, then id, so runs created at the same instant keep one order.
      */
     public List<StoredRun> page(int limit, @Nullable RunCursor after) {
-        String where = after == null ? "" : "where (created_at, id) < (:at, :id)";
+        String where = after == null ? "" : "and (created_at, id) < (:at, :id)";
         var query = jdbc.sql("""
                         select id, question, prompt_id, status, state::text as state, version, created_at,
-                            updated_at, finished_at
-                        from runs %s
+                            updated_at, finished_at, hidden_at
+                        from runs where hidden_at is null %s
                         order by created_at desc, id desc
                         limit :limit
                         """.formatted(where)).param("limit", limit);
@@ -236,6 +252,7 @@ public class RunStore {
 
     private static StoredRun run(ResultSet rs, int row) throws SQLException {
         String finished = rs.getString("finished_at");
+        String hidden = rs.getString("hidden_at");
         return new StoredRun(
                 rs.getObject("id", UUID.class),
                 rs.getString("question"),
@@ -245,7 +262,8 @@ public class RunStore {
                 rs.getInt("version"),
                 instant(rs, "created_at"),
                 instant(rs, "updated_at"),
-                finished == null ? null : instant(rs, "finished_at"));
+                finished == null ? null : instant(rs, "finished_at"),
+                hidden == null ? null : instant(rs, "hidden_at"));
     }
 
     // --- JSON text: core values <-> what Postgres stores ---------------------------------

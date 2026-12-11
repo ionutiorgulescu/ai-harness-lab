@@ -2,10 +2,11 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useMatch } from 'react-router';
 import { listRuns } from '../api/client';
-import type { RunPage, RunStatus } from '../api/types';
+import type { RunPage, RunStatus, RunSummary } from '../api/types';
 import { ago, compact } from '../shared/format';
 import { useNow } from '../shared/useNow';
 import ui from '../shared/ui.module.css';
+import { RemoveRun } from './RemoveRun';
 import styles from './RunsRail.module.css';
 
 /** While a run in the list is still going, read the list again this often. */
@@ -21,7 +22,8 @@ export function anyActive(pages: readonly RunPage[] | undefined): boolean {
 /**
  * Every run, newest first, a page at a time (`GET /runs` with a cursor). While one is queued or
  * running, the list is read again every few seconds so its status moves on its own; once all have
- * finished, it stops asking. The open run is marked. On narrow screens the rail is a drawer.
+ * finished, it stops asking. The open run is marked. A finished run has an × that takes it off the
+ * list, after asking. On narrow screens the rail is a drawer.
  */
 export function RunsRail() {
   const runs = useInfiniteQuery({
@@ -37,6 +39,7 @@ export function RunsRail() {
   const { pathname } = useLocation();
   const [drawerOn, setDrawerOn] = useState<string | null>(null);
   const drawer = drawerOn === pathname;
+  const [removing, setRemoving] = useState<RunSummary | null>(null);
 
   const items = runs.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -76,7 +79,7 @@ export function RunsRail() {
         {runs.isSuccess && items.length === 0 && <p className={styles.note}>No runs yet.</p>}
         <ol className={styles.list}>
           {items.map((run) => (
-            <li key={run.id}>
+            <li key={run.id} className={styles.item}>
               <Link
                 to={`/runs/${run.id}`}
                 className={styles.run}
@@ -94,6 +97,19 @@ export function RunsRail() {
                   </span>
                 </span>
               </Link>
+              {!ACTIVE.has(run.status) && (
+                <button
+                  type="button"
+                  className={styles.remove}
+                  aria-label={`Remove “${run.question}”`}
+                  title="Remove from the list"
+                  onClick={() => {
+                    setRemoving(run);
+                  }}
+                >
+                  ×
+                </button>
+              )}
             </li>
           ))}
         </ol>
@@ -108,6 +124,12 @@ export function RunsRail() {
           </button>
         )}
       </nav>
+      <RemoveRun
+        run={removing}
+        onClose={() => {
+          setRemoving(null);
+        }}
+      />
     </>
   );
 }

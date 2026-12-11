@@ -204,6 +204,24 @@ public class RunService {
     }
 
     /**
+     * Takes a finished run off the runs list; its record stays (ADR 0019).
+     *
+     * @return the run as it was found, or empty if there is no run with this id
+     * @throws RunNotFinishedException if the run is still going
+     */
+    public Optional<StoredRun> hide(UUID id) {
+        Optional<StoredRun> found = store.find(id);
+        if (found.isEmpty()) {
+            return found;
+        }
+        if (!store.hide(id, clock.instant())) {
+            throw new RunNotFinishedException(found.get());
+        }
+        log.info("Run {} hidden from the list", id);
+        return found;
+    }
+
+    /**
      * Records a person's decision on the tool call a paused run waits for, and queues the run
      * again in the same transaction: a worker then runs the call or tells the model it was
      * declined. Nothing runs here.

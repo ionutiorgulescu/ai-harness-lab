@@ -37,6 +37,47 @@
   scrollbar-width: thin;
 }
 
+/* The × sits over the run's top-right corner, beside its link (a button can't be inside a link). */
+.item {
+  position: relative;
+}
+
+.remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  font: 15px/1 var(--mono);
+  cursor: pointer;
+  opacity: 0; /* shown on hover or focus; always on touch screens, below */
+  transition:
+    opacity 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+
+.item:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+
+.remove:hover {
+  color: var(--red);
+  border-color: rgba(255, 99, 99, 0.45);
+}
+
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}
+
 .run {
   display: flex;
   flex-direction: column;
@@ -61,6 +102,7 @@
 }
 
 .question {
+  padding-right: 22px; /* room for the × */
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

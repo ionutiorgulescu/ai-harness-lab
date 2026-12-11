@@ -34,7 +34,8 @@ public record RunResponse(
         List<StepView> steps,
         UsageView usage,
         Instant createdAt,
-        @Nullable ApprovalView pendingApproval) {
+        @Nullable ApprovalView pendingApproval,
+        @Nullable Instant hiddenAt) {
 
     /** The tool call a paused run waits on, as the person deciding sees it. */
     public record ApprovalView(
@@ -91,13 +92,36 @@ public record RunResponse(
         String question = run.question();
         String status = run.status().value();
         Instant created = run.createdAt();
+        Instant hidden = run.hiddenAt();
         return switch (state.outcome()) {
             case null ->
                 new RunResponse(
-                        id, question, status, null, null, null, null, steps, usage, created, ApprovalView.of(state));
+                        id,
+                        question,
+                        status,
+                        null,
+                        null,
+                        null,
+                        null,
+                        steps,
+                        usage,
+                        created,
+                        ApprovalView.of(state),
+                        hidden);
             case RunResult.Answered answered ->
                 new RunResponse(
-                        id, question, status, "answered", answered.answer(), null, null, steps, usage, created, null);
+                        id,
+                        question,
+                        status,
+                        "answered",
+                        answered.answer(),
+                        null,
+                        null,
+                        steps,
+                        usage,
+                        created,
+                        null,
+                        hidden);
             case RunResult.Stopped stopped ->
                 new RunResponse(
                         id,
@@ -110,7 +134,8 @@ public record RunResponse(
                         steps,
                         usage,
                         created,
-                        null);
+                        null,
+                        hidden);
         };
     }
 

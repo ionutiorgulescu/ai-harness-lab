@@ -259,6 +259,38 @@ class RunControllerTest {
     }
 
     @Test
+    void a_finished_run_can_be_hidden_from_the_list_and_still_read() throws Exception {
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        String finished = askAndWait("{\"question\": \"Hide me?\"}").get("id").asString();
+        model.hold = new CountDownLatch(1); // the next run stays running
+        model.replies.add(reply("Later.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        String going = JSON.readTree(post("{\"question\": \"Still going?\"}").body())
+                .get("id")
+                .asString();
+
+        HttpResponse<String> hidden = delete("/runs/" + finished);
+        HttpResponse<String> again = delete("/runs/" + finished);
+        HttpResponse<String> notYet = delete("/runs/" + going);
+        HttpResponse<String> unknown = delete("/runs/" + UUID.randomUUID());
+        model.hold.countDown();
+        waitForEnd(going);
+
+        assertThat(hidden.statusCode()).isEqualTo(204);
+        assertThat(again.statusCode()).isEqualTo(204);
+        assertThat(notYet.statusCode()).isEqualTo(409);
+        assertThat(notYet.headers().firstValue("content-type")).hasValue("application/problem+json");
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        JsonNode listed = JSON.readTree(get("/runs?limit=50").body()).get("items");
+        assertThat(listed.valueStream().map(run -> run.get("id").asString()))
+                .contains(going)
+                .doesNotContain(finished);
+        JsonNode run = JSON.readTree(get("/runs/" + finished).body()); // the record is kept
+        assertThat(run.get("answer").asString()).isEqualTo("Hello.");
+        assertThat(run.has("hiddenAt")).isTrue();
+        assertThat(JSON.readTree(get("/runs/" + going).body()).has("hiddenAt")).isFalse();
+    }
+
+    @Test
     void the_same_idempotency_key_gives_the_same_run_and_starts_nothing_new() throws Exception {
         model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
         String key = "retry-" + UUID.randomUUID();
@@ -486,6 +518,14 @@ class RunControllerTest {
             Thread.sleep(20);
         }
         throw new AssertionError("Run " + id + " didn't finish in 10 seconds");
+    }
+
+    private HttpResponse<String> delete(String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .DELETE()
+                .build();
+        return ApiContract.check(
+                request.method(), HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
     private HttpResponse<String> post(String body) throws IOException, InterruptedException {
