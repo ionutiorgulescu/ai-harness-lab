@@ -1,0 +1,43 @@
+/* The market data's date and "Refresh all", in the header. */
+.data {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 11px var(--mono);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.label {
+  color: var(--faint);
+  letter-spacing: 0.12em;
+}
+
+.offline,
+.failed {
+  color: var(--amber);
+}
+
+.progress {
+  color: var(--cyan);
+}
+
+.refresh {
+  font: 600 10px var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--cyan);
+  background: transparent;
+  border: 1px solid rgba(77, 226, 255, 0.35);
+  border-radius: 6px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.refresh:hover:not(:disabled) {
+  background: rgba(77, 226, 255, 0.08);
+}
+
+.refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

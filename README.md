@@ -59,7 +59,7 @@ Key design choices (see [`docs/adr/`](docs/adr/)):
 - **Durable, step-level execution.** Each reasoning step is a queue job over a state machine in Postgres, so runs survive crashes and can wait for approval as long as needed.
 - **Contracts between languages.** Java and Python agree on a hand-written OpenAPI spec; market-data files on a JSON Schema generated from the TypeScript source and guarded by a drift test ([ADR 0010](docs/adr/0010-contract-first-api.md)).
 - **Explicit SQL.** Flyway migrations and Spring `JdbcClient` instead of an ORM, because state transitions and the event log need visible, reviewable queries ([ADR 0009](docs/adr/0009-persistence-flyway-jdbcclient.md)).
-- **Reproducible data.** Market data is snapshotted once with [`yahoo-finance2`](https://github.com/gadicc/yahoo-finance2); runs and evals never hit the network.
+- **Fresh, but reproducible when it matters.** Market data comes from [`yahoo-finance2`](https://github.com/gadicc/yahoo-finance2) into Postgres, which the tools read like a cache: a ticker is fetched the first time it is asked about and again once it is 12 hours old (ADR 0020). Evals and tests run offline, on pinned data.
 
 ## Harness building blocks
 
@@ -107,7 +107,7 @@ Prerequisites: Node 24 (pnpm comes through `corepack`), Docker, [Ollama](https:/
 corepack enable && pnpm install
 cp .env.example .env
 pnpm infra:up          # Postgres + Redis
-pnpm data:snapshot     # download the market-data snapshot (~20 MB, not committed)
+pnpm data:snapshot     # download the starting market data (~20 MB, not committed); builds the script the API fetches with
 pnpm data:import       # validate it and load it into Postgres (needs JDK 25)
 pnpm check             # every check CI runs, for all three stacks (ts:check, java:check, ai:check)
 ```

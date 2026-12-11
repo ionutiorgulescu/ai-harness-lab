@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.app.marketdata.MarketQueries.Bar;
 import lab.aiharness.core.json.Json;
@@ -24,9 +25,10 @@ final class GetRiskStatsTool extends MarketTool {
     /** Trading days in a year, to annualize daily volatility. */
     private static final int TRADING_DAYS_PER_YEAR = 252;
 
-    GetRiskStatsTool(MarketQueries queries) {
+    GetRiskStatsTool(MarketQueries queries, LiveMarketData live) {
         super(
                 queries,
+                live,
                 "get_risk_stats",
                 "Risk figures of one ticker between two dates (both included), from adjusted"
                         + " closes: maximum drawdown (the largest fall from a peak to a later"

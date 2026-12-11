@@ -56,4 +56,22 @@ describe('sourcesOf', () => {
       'Computed: in the sandbox',
     ]);
   });
+
+  it('says how recent the data was for a call with no period, and when it was not refreshed', () => {
+    const run = answered([
+      call('c1', 'get_quote', { symbol: 'MSFT', dataAsOf: '2026-12-10' }),
+      call('c2', 'get_prices', { ...KO_2022, dataAsOf: '2026-12-10' }), // its period says it
+      call('c3', 'get_news', {
+        symbol: 'SNOW',
+        dataAsOf: '2026-12-01',
+        dataWarning: "Couldn't refresh SNOW from Yahoo Finance just now",
+      }),
+    ]);
+
+    expect(sourcesOf(run).map((s) => `${s.label}: ${s.detail}`)).toEqual([
+      'Quote: MSFT · data to 2026-12-10',
+      'Prices: KO · 2022-01-01 → 2022-12-31',
+      'News: SNOW · data to 2026-12-01 · not refreshed',
+    ]);
+  });
 });

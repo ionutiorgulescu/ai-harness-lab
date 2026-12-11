@@ -1,6 +1,7 @@
 # 0004. Market data as a local snapshot
 
-- **Status:** Accepted
+- **Status:** Accepted; changed by [0020](0020-market-data-on-demand.md): tickers are now fetched when
+  they are asked about, and the snapshot is the starting data
 - **Date:** 2026-12-02
 
 ## Context

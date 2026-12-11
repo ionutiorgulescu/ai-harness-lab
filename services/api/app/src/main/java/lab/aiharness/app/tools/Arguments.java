@@ -4,10 +4,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
+import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.core.json.Json;
 import lab.aiharness.core.json.JsonNumber;
 import lab.aiharness.core.json.JsonObject;
 import lab.aiharness.core.json.JsonString;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reads a tool call's arguments. The gateway has already checked them against the tool's
@@ -17,9 +19,30 @@ import lab.aiharness.core.json.JsonString;
 final class Arguments {
 
     private final JsonObject values;
+    private final @Nullable String runId;
+    private LiveMarketData.@Nullable Checked checked;
 
     Arguments(JsonObject values) {
+        this(values, null);
+    }
+
+    /** {@code runId}: the run the call belongs to, null outside one. */
+    Arguments(JsonObject values, @Nullable String runId) {
         this.values = values;
+        this.runId = runId;
+    }
+
+    @Nullable String runId() {
+        return runId;
+    }
+
+    /** What the call's ticker check found, for the result: null if it checked none. */
+    LiveMarketData.@Nullable Checked checked() {
+        return checked;
+    }
+
+    void checked(LiveMarketData.Checked checked) {
+        this.checked = checked;
     }
 
     String string(String name) {

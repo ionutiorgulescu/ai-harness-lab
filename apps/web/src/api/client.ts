@@ -2,10 +2,12 @@ import createClient from 'openapi-fetch';
 import type { paths } from './schema';
 import type {
   Decision,
+  MarketStatus,
   Order,
   Portfolio,
   PriceSeries,
   Problem,
+  Refresh,
   Run,
   RunPage,
   SourceArticle,
@@ -91,6 +93,16 @@ export async function getRunSources(id: string): Promise<SourceArticle[]> {
 /** A ticker's daily closes from `from` to `to`, oldest first. */
 export async function getPrices(symbol: string, from: string, to: string): Promise<PriceSeries> {
   return unwrap(await api.GET('/market/prices', { params: { query: { symbol, from, to } } }));
+}
+
+/** How recent the market data is, and the refresh running now or the last one. */
+export async function getMarketStatus(): Promise<MarketStatus> {
+  return unwrap(await api.GET('/market/status'));
+}
+
+/** Starts fetching every ticker again, in the background. */
+export async function refreshMarketData(): Promise<Refresh> {
+  return unwrap(await api.POST('/market/refresh'));
 }
 
 /** The paper account as it stands. */

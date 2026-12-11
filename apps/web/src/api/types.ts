@@ -22,3 +22,5 @@ export type Portfolio = Schemas['Portfolio'];
 export type Position = Schemas['Position'];
 export type WatchlistEntry = Schemas['WatchlistEntry'];
 export type Order = Schemas['Order'];
+export type MarketStatus = Schemas['MarketStatus'];
+export type Refresh = Schemas['Refresh'];

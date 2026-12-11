@@ -221,7 +221,7 @@ class MarketToolsTest {
                 .isEqualTo(1200);
         assertThat(success("get_quote", "{\"symbol\":\"ACME\"}").toString())
                 .isEqualTo("{\"symbol\":\"ACME\",\"price\":110.25,\"previousClose\":109.5,\"currency\":\"USD\","
-                        + "\"marketTime\":\"2024-01-04T21:00:00Z\"}");
+                        + "\"marketTime\":\"2024-01-04T21:00:00Z\",\"dataAsOf\":\"2023-12-29\"}"); // its last bar
         JsonNode stats = success("get_key_stats", "{\"symbol\":\"ACME\"}").get("keyStats");
         assertThat(stats.get("trailingPE").decimalValue()).isEqualByComparingTo("20.5");
         assertThat(stats.get("nextEarningsDate").asString()).isEqualTo("2024-02-01");

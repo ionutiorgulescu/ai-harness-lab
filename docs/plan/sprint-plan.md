@@ -106,8 +106,9 @@ Example questions:
 
 A `yahoo-finance2` snapshot of 47 tickers (40 stocks, 7 ETFs): ~10 years of daily prices, profile,
 key stats, annual and quarterly statements, news headlines. Stored as validated JSON in
-`fixtures/data/` (gitignored), imported into Postgres by the Java service. Runs and evals never
-call Yahoo.
+`fixtures/data/` (gitignored), imported into Postgres by the Java service. Since 4.4 (ADR 0020)
+the snapshot is the starting data: a ticker that is missing or stale is fetched when it is asked
+about. Evals run offline, on pinned data.
 
 ### Tools (all executed by the Java service)
 
@@ -309,6 +310,13 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
   watchlist entry links to the run it came from, where its approval is on record; the run id is
   read from the call's idempotency key, so no new column. Read-only: orders still come only from
   the agent, each approved by a person. Block 4.3 is done.
+
+**4.4 Market data on demand (added 2026-12-11)** — done. The snapshot had aged (it stopped at
+2026-12-01) and only covered 48 tickers. Now Postgres is a read-through cache (ADR 0020): a market
+tool fetches a ticker that is missing or more than 12 hours old from Yahoo (through the snapshot
+script, then the importer), and every result says how recent its data is. Caps: 3 new tickers per
+run, 200 in all. News is kept across fetches. The header shows the data's date and "Refresh all".
+`MARKET_DATA_LIVE=false` keeps to the stored data, for tests and evals.
 
 ### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 

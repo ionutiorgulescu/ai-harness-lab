@@ -310,6 +310,44 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /market/status:
+    get:
+      operationId: getMarketStatus
+      tags: [market]
+      summary: How recent the market data is
+      description: |
+        Live, a ticker is fetched from Yahoo Finance the first time it is asked about, and again
+        once its data is older than 12 hours; offline, only the stored data is used (ADR 0020).
+      responses:
+        '200':
+          description: The data's date, and the refresh running now or the last one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketStatus'
+
+  /market/refresh:
+    post:
+      operationId: refreshMarketData
+      tags: [market]
+      summary: Fetch every ticker again, in the background
+      description: |
+        One ticker at a time, with a pause between them. A ticker that fails keeps its data.
+        Follow it with `GET /market/status`.
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refresh'
+        '409':
+          description: A refresh is already running, or the data is offline.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
   /market/prices:
     get:
       operationId: getPrices
@@ -515,6 +553,52 @@ components:
           type: string
           description: The link's host, shown next to it so a reader sees where it goes.
           example: www.fool.com
+
+    MarketStatus:
+      type: object
+      required: [live, tickers]
+      properties:
+        live:
+          type: boolean
+          description: Whether missing and stale tickers are fetched from Yahoo Finance.
+        tickers:
+          type: integer
+          minimum: 0
+        asOf:
+          type: string
+          format: date
+          description: The last trading day in the data. Absent before any import.
+        fetchedAt:
+          type: string
+          format: date-time
+          description: When a ticker was last fetched.
+        refresh:
+          $ref: '#/components/schemas/Refresh'
+
+    Refresh:
+      type: object
+      description: A refresh of every ticker, running or finished. Kept in memory until a restart.
+      required: [running, done, total, failed, startedAt]
+      properties:
+        running:
+          type: boolean
+        done:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+        failed:
+          type: array
+          description: Tickers that couldn't be fetched; they keep their data.
+          items:
+            type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
 
     PriceSeries:
       type: object

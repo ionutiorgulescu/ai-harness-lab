@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import type { RunStatus } from '../api/types';
+import { DataStatus } from './DataStatus';
 import ui from './ui.module.css';
 import styles from './Header.module.css';
 
@@ -36,6 +37,7 @@ export function Header({
         ))}
       </dl>
       {action}
+      <DataStatus />
       <NavLink to="/portfolio" className={() => styles.nav}>
         PORTFOLIO
       </NavLink>

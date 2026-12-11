@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import lab.aiharness.app.paper.Portfolio.Position;
 import lab.aiharness.app.paper.Portfolio.WatchlistEntry;
+import lab.aiharness.core.tool.ToolContext;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -175,20 +176,11 @@ public class PaperAccount {
                 runOf(rs.getString("idempotency_key")));
     }
 
-    /**
-     * The run a change came from. A call's idempotency key is {@code <run id>:<call id>}
-     * (core's {@code RunRequest}), so the account needs no column of its own to know it.
-     */
+    /** The run a change came from, read from its call's idempotency key (see core's ToolContext). */
     static @Nullable String runOf(@Nullable String idempotencyKey) {
-        if (idempotencyKey == null) {
-            return null;
-        }
-        String head = idempotencyKey.substring(0, Math.max(idempotencyKey.indexOf(':'), 0));
-        try {
-            return java.util.UUID.fromString(head).toString();
-        } catch (IllegalArgumentException e) {
-            return null; // no run id in front: a key made outside a run
-        }
+        return idempotencyKey == null || idempotencyKey.isBlank()
+                ? null
+                : new ToolContext(idempotencyKey).runId().orElse(null);
     }
 
     /** The latest orders, newest first: the account's history, each with the run that placed it. */

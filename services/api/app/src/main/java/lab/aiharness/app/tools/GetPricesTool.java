@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
+import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.app.marketdata.MarketQueries.Bar;
 import lab.aiharness.core.json.Json;
@@ -28,9 +29,10 @@ final class GetPricesTool extends MarketTool {
     /** Up to two years: one bar per week; longer: one per month. */
     private static final int WEEKLY_UP_TO_DAYS = 731;
 
-    GetPricesTool(MarketQueries queries) {
+    GetPricesTool(MarketQueries queries, LiveMarketData live) {
         super(
                 queries,
+                live,
                 "get_prices",
                 "Prices of one ticker between two dates (both included), with a summary: price"
                         + " change, total return including dividends, high and low. Returns are"

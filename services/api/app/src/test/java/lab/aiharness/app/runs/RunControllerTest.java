@@ -157,8 +157,8 @@ class RunControllerTest {
                         SystemMessage.class,
                         system -> assertThat(system.content())
                                 .contains("Today is " + LocalDate.now(ZoneOffset.UTC) + ".")
-                                .contains(
-                                        "The market data covers 2022-12-30 to 2023-12-29 (a snapshot taken 2024-01-05).")
+                                .contains("The market data covers 2022-12-30 to 2023-12-29 (last fetched 2024-01-05)."
+                                        + " Only the tickers in it can be answered.") // offline in tests
                                 .doesNotContain("{{"));
         assertThat(model.requests.getFirst().tools()).hasSize(12); // market data, run_python and the paper account
         assertThat(model.requests.getLast().messages())

@@ -63,6 +63,20 @@ harness:
     max-attempts: 3 # tries of one piece before the run is marked failed
     retry-backoff: 5s # then 10 s, 15 s...
     shutdown-grace: 20s # on shutdown, pieces in hand get this long to finish; then the lease takes over
+  # Where market data comes from (ADR 0020). Live: the tools read Postgres, and a ticker that is
+  # missing, or older than max-age, is fetched from Yahoo Finance first. MARKET_DATA_LIVE=false
+  # keeps to the stored data, as tests and evals need. Paths are from services/api, where the
+  # service runs; the script is built by pnpm data:build.
+  market-data:
+    live: ${MARKET_DATA_LIVE:true}
+    node: ${NODE_BINARY:node}
+    script: ${MARKET_DATA_SCRIPT:../../packages/market-data/dist/bin/snapshot.js}
+    universe: ${MARKET_DATA_UNIVERSE:../../fixtures/universe.json}
+    max-age: 12h # older than this, a ticker is fetched again before it is used
+    fetch-timeout: 60s # one ticker's download, retries included
+    max-new-tickers-per-run: 3 # tickers one run may add
+    max-tickers: 200 # in all
+    refresh-pause: 1s # between tickers in "Refresh all"
   gateway:
     base-url: http://${AI_GATEWAY_HOST:127.0.0.1}:${AI_GATEWAY_PORT:8100}
     # Longer than the gateway's own model timeout (OLLAMA_TIMEOUT_SECONDS, 300 s), so the gateway
