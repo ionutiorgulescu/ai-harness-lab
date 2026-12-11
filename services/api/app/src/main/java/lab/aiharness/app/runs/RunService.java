@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lab.aiharness.app.config.WorkerProperties;
+import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.app.runs.RunQueue.Job;
 import lab.aiharness.app.runs.RunStore.IdempotencyKey;
@@ -52,6 +53,7 @@ public class RunService {
     private final SystemPrompt prompt;
     private final Toolbox tools;
     private final MarketQueries market;
+    private final LiveMarketData live;
     private final RunStore store;
     private final RunQueue queue;
     private final TransactionTemplate transaction;
@@ -63,6 +65,7 @@ public class RunService {
             SystemPrompt prompt,
             Toolbox tools,
             MarketQueries market,
+            LiveMarketData live,
             RunStore store,
             RunQueue queue,
             TransactionTemplate transaction,
@@ -72,6 +75,7 @@ public class RunService {
         this.prompt = prompt;
         this.tools = tools;
         this.market = market;
+        this.live = live;
         this.store = store;
         this.queue = queue;
         this.transaction = transaction;
@@ -398,11 +402,39 @@ public class RunService {
      */
     SystemPrompt prompt() {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        String data = market.dataCoverage()
-                .map(c -> "The market data covers " + c.first() + " to " + c.last() + " (a snapshot taken "
-                        + c.fetchedAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDate() + ").")
-                .orElse("No market data has been imported yet: the market tools will find nothing.");
+        String data = live.live() ? liveData() : storedData();
         return prompt.fill(Map.of("today", today.toString(), "market_data", data));
+    }
+
+    /**
+     * Live (ADR 0020), each ticker is refreshed when it is used, so the data has no single end
+     * date to give: naming the oldest one would make the model stop recent periods there.
+     */
+    private String liveData() {
+        String start =
+                market.dataCoverage().map(c -> " and starts on " + c.first()).orElse("");
+        return "Market data comes from Yahoo Finance" + start + ". A US ticker is fetched, or refreshed if"
+                + " it is more than half a day old, the first time a market tool is called for it, so its"
+                + " data runs to the last trading day. Call get_prices or get_quote before saying a ticker"
+                + " is missing; run_python can read a ticker's file only after that. " + PERIODS;
+    }
+
+    /**
+     * Named periods are worked out in Java from today's date: the model got "this year" wrong when
+     * left to compute it (it used its training year).
+     */
+    private static final String PERIODS = "For a period like these, pass period to get_prices and"
+            + " get_risk_stats instead of working out the dates yourself: \"this year\" or \"year to date\""
+            + " is ytd; \"last month\" is 1m; \"the past year\" or \"the last 12 months\" is 1y; \"the past"
+            + " 5 years\" is 5y; \"in 2022\" is 2022.";
+
+    /** Offline: the stored data, with its dates. */
+    private String storedData() {
+        return market.dataCoverage()
+                .map(c -> "The market data covers " + c.first() + " to " + c.last() + " (last fetched "
+                        + c.fetchedAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
+                        + "). Only the tickers in it can be answered. " + PERIODS)
+                .orElse("No market data has been imported yet: the market tools will find nothing.");
     }
 
     /** Extends a job's lease in the background while a piece runs, so a slow model call keeps it. */

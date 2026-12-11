@@ -24,12 +24,18 @@ class MarketDataRepository {
         this.batch = batch;
     }
 
-    /** Replaces everything stored for the ticker, in one transaction: readers see old or new. */
+    /**
+     * Stores a fresh snapshot of the ticker, in one transaction: readers see old or new. Prices,
+     * dividends, splits and statements are replaced (Yahoo revises adjusted closes after every
+     * dividend). News is added to, never cut: a past run's sources keep their articles.
+     */
     @Transactional
     void replace(TickerSnapshot s) {
-        jdbc.sql("delete from securities where symbol = :symbol") // cascades to every other table
-                .param("symbol", s.symbol())
-                .update();
+        for (String table : List.of("daily_prices", "dividends", "splits", "financial_statements")) {
+            jdbc.sql("delete from " + table + " where symbol = :symbol") // fixed names, not input
+                    .param("symbol", s.symbol())
+                    .update();
+        }
 
         var p = s.profile();
         jdbc.sql("""
@@ -39,6 +45,14 @@ class MarketDataRepository {
                         values (:symbol, :name, :quoteType, :exchange, :currency, :sector, :industry,
                             :country, :employees, :website, :summary, :price, :previousClose, :marketTime,
                             cast(:keyStats as jsonb), :fetchedAt, :source)
+                        on conflict (symbol) do update set name = excluded.name, quote_type = excluded.quote_type,
+                            exchange = excluded.exchange, currency = excluded.currency, sector = excluded.sector,
+                            industry = excluded.industry, country = excluded.country,
+                            employees = excluded.employees, website = excluded.website,
+                            summary = excluded.summary, price = excluded.price,
+                            previous_close = excluded.previous_close, market_time = excluded.market_time,
+                            key_stats = excluded.key_stats, fetched_at = excluded.fetched_at,
+                            source = excluded.source
                         """)
                 .param("symbol", s.symbol())
                 .param("name", p.name())
@@ -80,7 +94,10 @@ class MarketDataRepository {
         insert(statements, s.financials().quarterly(), f -> statement(s.symbol(), f));
         insert(
                 "insert into news (symbol, id, title, publisher, published_at, link, related_tickers)"
-                        + " values (?, ?, ?, ?, ?, ?, ?)",
+                        + " values (?, ?, ?, ?, ?, ?, ?)"
+                        + " on conflict (symbol, id) do update set title = excluded.title,"
+                        + " publisher = excluded.publisher, published_at = excluded.published_at,"
+                        + " link = excluded.link, related_tickers = excluded.related_tickers",
                 s.news(),
                 n -> new Object[] {
                     s.symbol(),

@@ -5,6 +5,7 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
+import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.core.json.Json;
 import lab.aiharness.core.json.JsonArray;
@@ -15,9 +16,10 @@ final class GetFinancialsTool extends MarketTool {
 
     private static final Set<String> PERIODS = Set.of("annual", "quarterly");
 
-    GetFinancialsTool(MarketQueries queries) {
+    GetFinancialsTool(MarketQueries queries, LiveMarketData live) {
         super(
                 queries,
+                live,
                 "get_financials",
                 "Income statement, balance sheet and cash flow lines for one ticker, newest period"
                         + " first. Amounts are in the company's currency; lines the data lacks are"

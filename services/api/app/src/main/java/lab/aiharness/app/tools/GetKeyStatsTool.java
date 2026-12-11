@@ -1,14 +1,16 @@
 package lab.aiharness.app.tools;
 
+import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.core.json.Json;
 import lab.aiharness.core.json.JsonObject;
 
 final class GetKeyStatsTool extends MarketTool {
 
-    GetKeyStatsTool(MarketQueries queries) {
+    GetKeyStatsTool(MarketQueries queries, LiveMarketData live) {
         super(
                 queries,
+                live,
                 "get_key_stats",
                 "Valuation and profitability figures for one ticker: market cap, P/E, P/B, beta,"
                         + " dividend yield, EPS, margins, growth, returns on equity and assets, debt,"

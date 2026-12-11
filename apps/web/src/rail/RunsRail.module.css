@@ -23,6 +23,14 @@
   font: 600 11px var(--mono);
   letter-spacing: 0.1em;
   text-decoration: none;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+/* On `/`: a new conversation is what is on screen. */
+.new[aria-current='page'] {
+  border-color: rgba(77, 226, 255, 0.4);
 }
 
 .list {

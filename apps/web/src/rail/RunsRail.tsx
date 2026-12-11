@@ -1,7 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useLocation, useMatch } from 'react-router';
+import { Link, NavLink, useLocation, useMatch } from 'react-router';
 import { listRuns } from '../api/client';
+import { QUESTION_ID } from '../composer/Composer';
 import type { RunPage, RunStatus, RunSummary } from '../api/types';
 import { ago, compact } from '../shared/format';
 import { useNow } from '../shared/useNow';
@@ -64,9 +65,18 @@ export function RunsRail() {
       >
         <div className={styles.head}>
           <h2 className={ui.label}>Runs</h2>
-          <Link to="/" className={styles.new}>
+          {/* Marked on `/`, where it already is: there a click only puts the cursor in the box. */}
+          <NavLink
+            to="/"
+            end
+            className={() => styles.new}
+            onClick={() => {
+              setDrawerOn(null);
+              document.getElementById(QUESTION_ID)?.focus();
+            }}
+          >
             + new
-          </Link>
+          </NavLink>
         </div>
         {runs.isError && (
           <p className={styles.note} aria-live="polite">

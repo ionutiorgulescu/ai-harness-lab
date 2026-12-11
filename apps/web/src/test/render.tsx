@@ -38,7 +38,17 @@ export function isRunsList(request: Request): boolean {
   return request.method === 'GET' && new URL(request.url).pathname === '/api/runs';
 }
 
-/** The requests that are not the rail's list: what a test about a page sent. */
+/** The market data's status, which the header reads on every page. */
+export function isDataStatus(request: Request): boolean {
+  return request.method === 'GET' && new URL(request.url).pathname === '/api/market/status';
+}
+
+/**
+ * The requests that are not the rail's list or the header's data status: what a test about a
+ * page sent.
+ */
 export function pageRequests(calls: readonly (readonly [Request])[]): Request[] {
-  return calls.map(([request]) => request).filter((request) => !isRunsList(request));
+  return calls
+    .map(([request]) => request)
+    .filter((request) => !isRunsList(request) && !isDataStatus(request));
 }

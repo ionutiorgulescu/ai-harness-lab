@@ -175,6 +175,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/market/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How recent the market data is
+         * @description Live, a ticker is fetched from Yahoo Finance the first time it is asked about, and again
+         *     once its data is older than 12 hours; offline, only the stored data is used (ADR 0020).
+         */
+        get: operations["getMarketStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/market/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch every ticker again, in the background
+         * @description One ticker at a time, with a pause between them. A ticker that fails keeps its data.
+         *     Follow it with `GET /market/status`.
+         */
+        post: operations["refreshMarketData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/market/prices": {
         parameters: {
             query?: never;
@@ -305,6 +347,34 @@ export interface components {
              * @example www.fool.com
              */
             domain: string;
+        };
+        MarketStatus: {
+            /** @description Whether missing and stale tickers are fetched from Yahoo Finance. */
+            live: boolean;
+            tickers: number;
+            /**
+             * Format: date
+             * @description The last trading day in the data. Absent before any import.
+             */
+            asOf?: string;
+            /**
+             * Format: date-time
+             * @description When a ticker was last fetched.
+             */
+            fetchedAt?: string;
+            refresh?: components["schemas"]["Refresh"];
+        };
+        /** @description A refresh of every ticker, running or finished. Kept in memory until a restart. */
+        Refresh: {
+            running: boolean;
+            done: number;
+            total: number;
+            /** @description Tickers that couldn't be fetched; they keep their data. */
+            failed: string[];
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
         };
         PriceSeries: {
             symbol: string;
@@ -990,6 +1060,55 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getMarketStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The data's date, and the refresh running now or the last one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketStatus"];
+                };
+            };
+        };
+    };
+    refreshMarketData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refresh"];
+                };
+            };
+            /** @description A refresh is already running, or the data is offline. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getPrices: {

@@ -102,15 +102,22 @@ export function chartsOf(run: Run): Chart[] {
   return [...charts.values()];
 }
 
-/** What a call was about, from its result: "KO · 2022-01-01 → 2022-12-31". */
+/**
+ * What a call was about, from its result: "KO · 2022-01-01 → 2022-12-31". A call with no period
+ * of its own (a quote, the news) says how recent the ticker's data was ("MSFT · data to
+ * 2026-12-10"), and whether a failed refresh left older data.
+ */
 function detail(call: ToolCall): string {
   const out = result(call);
   const symbol = text(out.symbol);
   const from = date(out.from);
   const to = date(out.to);
+  const asOf = date(out.dataAsOf);
   const parts = [
     symbol,
     from && to ? `${from} → ${to}` : undefined,
+    !(from && to) && asOf ? `data to ${asOf}` : undefined,
+    text(out.dataWarning) ? 'not refreshed' : undefined,
     text(out.period),
     call.tool === 'run_python' ? 'in the sandbox' : undefined,
     call.tool === 'get_risk_stats' ? 'from the same prices' : undefined,

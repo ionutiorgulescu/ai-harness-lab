@@ -25,11 +25,15 @@ public final class TestDatabase {
         return POSTGRES;
     }
 
-    /** For {@code @DynamicPropertySource}: points the app's datasource at the container. */
+    /**
+     * For {@code @DynamicPropertySource}: points the app's datasource at the container, with market
+     * data offline. A test of fetching turns it back on, with a fake download.
+     */
     public static void register(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> started().getJdbcUrl());
         registry.add("spring.datasource.username", () -> started().getUsername());
         registry.add("spring.datasource.password", () -> started().getPassword());
+        registry.add("harness.market-data.live", () -> "false"); // tests never reach Yahoo
     }
 
     /** The same, as command-line arguments for tests that start the app themselves. */
@@ -38,7 +42,8 @@ public final class TestDatabase {
         return new String[] {
             "--spring.datasource.url=" + postgres.getJdbcUrl(),
             "--spring.datasource.username=" + postgres.getUsername(),
-            "--spring.datasource.password=" + postgres.getPassword()
+            "--spring.datasource.password=" + postgres.getPassword(),
+            "--harness.market-data.live=false" // tests never reach Yahoo
         };
     }
 

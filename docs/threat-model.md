@@ -86,8 +86,14 @@ many shares, an unknown ticker, a write loop, the same call over and over.
   run again after a crash places nothing new; each order locks the account's row, so two runs
   can't spend the same cash (ADR 0018).
 - **Repeated calls stop the run** (`max-identical-calls`, 2).
+- **Fetching market data is bounded** (ADR 0020). A market tool fetches a ticker it doesn't have
+  from Yahoo, so the model's symbol decides what is fetched: the symbol must match
+  `[A-Z0-9.^=-]{1,15}` and goes to a fixed command as one argument, never through a shell; one run
+  may add at most 3 tickers, the data at most 200; one download per ticker at a time. A failed
+  fetch keeps the old data.
 
-**Tests.** `PolicyTest`, `PolicyAuditTest` (refusals saved with their rule), `PaperToolsTest`
+**Tests.** `LiveMarketDataTest` (fetched once, stale fetched again, a failed refresh keeps the
+data, the caps, a malformed symbol never downloads), `PolicyTest`, `PolicyAuditTest` (refusals saved with their rule), `PaperToolsTest`
 (cash, shares, the same key twice, an order that waits for the account's lock),
 `PaperTradingTest` (an order over the limit is refused without asking), `RestartTest` (killed
 mid-trade, the trade is recorded once).
@@ -149,4 +155,5 @@ reading lets them through.
   any local process can ask questions and approve calls. Fine for a single-user local tool; a
   shared deployment would need sign-in and per-user authorization first.
 - **Real money.** There is no brokerage integration, and adding one would need its own review.
-- **The market data's accuracy.** It is an unofficial snapshot (ADR 0004), taken once.
+- **The market data's accuracy.** It comes from Yahoo Finance's unofficial API (ADR 0004, 0020),
+  refreshed when it is asked about; nothing checks it against a second source.

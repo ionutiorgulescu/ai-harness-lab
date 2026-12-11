@@ -3,13 +3,16 @@ package lab.aiharness.app.tools;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.InstantSource;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
+import lab.aiharness.app.marketdata.LiveMarketData;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.app.marketdata.MarketQueries.Bar;
 import lab.aiharness.core.json.Json;
@@ -23,16 +26,19 @@ import lab.aiharness.core.json.JsonObject;
  */
 final class GetPricesTool extends MarketTool {
 
+    private final InstantSource clock;
+
     /** Up to about three months: every trading day. */
     private static final int DAILY_UP_TO_DAYS = 92;
     /** Up to two years: one bar per week; longer: one per month. */
     private static final int WEEKLY_UP_TO_DAYS = 731;
 
-    GetPricesTool(MarketQueries queries) {
+    GetPricesTool(MarketQueries queries, LiveMarketData live, InstantSource clock) {
         super(
                 queries,
+                live,
                 "get_prices",
-                "Prices of one ticker between two dates (both included), with a summary: price"
+                "Prices of one ticker over a period (a named one, or two dates, both included), with a summary: price"
                         + " change, total return including dividends, high and low. Returns are"
                         + " measured from the last close before 'from' to the last close up to 'to',"
                         + " so 2023-01-01 to 2023-12-31 is the full year 2023. Bars are daily up to 3"
@@ -41,21 +47,19 @@ final class GetPricesTool extends MarketTool {
                 {"type": "object",
                  "properties": {
                    "symbol": {"type": "string", "description": "Ticker, e.g. AAPL"},
-                   "from": {"type": "string", "format": "date", "description": "Start date, YYYY-MM-DD"},
-                   "to": {"type": "string", "format": "date", "description": "End date, YYYY-MM-DD"}},
-                 "required": ["symbol", "from", "to"],
+                   %s},
+                 "required": ["symbol"],
                  "additionalProperties": false}
-                """);
+                """.formatted(Period.PROPERTIES));
+        this.clock = clock;
     }
 
     @Override
     Json run(Arguments arguments) {
         String symbol = knownSymbol(arguments);
-        LocalDate from = arguments.date("from");
-        LocalDate to = arguments.date("to");
-        if (from.isAfter(to)) {
-            throw new ToolProblem("'from' (" + from + ") is after 'to' (" + to + ").");
-        }
+        Period period = Period.of(arguments, LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
+        LocalDate from = period.from();
+        LocalDate to = period.to();
         List<Bar> bars = queries.prices(symbol, from, to);
         if (bars.isEmpty()) {
             String coverage = queries.priceCoverage(symbol)
@@ -96,6 +100,7 @@ final class GetPricesTool extends MarketTool {
                 .put("symbol", symbol)
                 .put("from", from.toString())
                 .put("to", to.toString())
+                .put("period", ToolJson.text(period.name()))
                 .put("summary", summary)
                 .put("interval", interval)
                 .put(

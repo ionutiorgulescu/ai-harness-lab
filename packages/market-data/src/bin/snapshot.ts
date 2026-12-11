@@ -5,6 +5,8 @@
  *   pnpm data:snapshot --symbols AAPL,MSFT      a subset
  *   pnpm data:snapshot --force                  re-download even if files exist
  *   pnpm data:snapshot --to 2026-11-28          pin the end date for a reproducible dataset
+ *   pnpm data:snapshot --symbols SNOW --allow-new   a ticker that isn't in the universe (the
+ *                                                API fetches a ticker the first time it is asked about)
  *
  * Exits with code 1 if any ticker failed (re-running resumes from where it stopped).
  */
@@ -16,7 +18,7 @@ import { runSnapshot, type SnapshotLogger } from '../snapshot/run.js';
 import { universeSchema } from '../contract/schema.js';
 import { YahooMarketDataSource } from '../snapshot/source.js';
 
-const USAGE = `Usage: data:snapshot [--symbols AAPL,MSFT] [--force] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+const USAGE = `Usage: data:snapshot [--symbols AAPL,MSFT] [--allow-new] [--force] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
                      [--universe fixtures/universe.json] [--out fixtures/data] [--throttle-ms 1000]`;
 
 const logger: SnapshotLogger = {
@@ -24,6 +26,9 @@ const logger: SnapshotLogger = {
   warn: (message) => process.stderr.write(`warn  ${message}\n`),
   error: (message) => process.stderr.write(`error ${message}\n`),
 };
+
+/** As the API accepts one: letters, digits and . ^ = - (BRK-B, ^GSPC, EURUSD=X). */
+const SYMBOL = /^[A-Z0-9.^=-]{1,15}$/;
 
 function parseDate(value: string, flag: string): Date {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) {
@@ -36,6 +41,7 @@ async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
       symbols: { type: 'string' },
+      'allow-new': { type: 'boolean', default: false },
       force: { type: 'boolean', default: false },
       from: { type: 'string', default: '2016-01-01' },
       to: { type: 'string' },
@@ -60,8 +66,12 @@ async function main(): Promise<number> {
   const symbols = values.symbols
     ? values.symbols.split(',').map((symbol) => symbol.trim().toUpperCase())
     : [...known];
+  const invalid = symbols.filter((symbol) => !SYMBOL.test(symbol));
+  if (invalid.length > 0) {
+    throw new Error(`Not a ticker symbol: ${invalid.join(', ')}`);
+  }
   const unknown = symbols.filter((symbol) => !known.has(symbol));
-  if (unknown.length > 0) {
+  if (unknown.length > 0 && !values['allow-new']) {
     throw new Error(
       `Not in the universe: ${unknown.join(', ')}. Add them to ${values.universe} first.`,
     );
