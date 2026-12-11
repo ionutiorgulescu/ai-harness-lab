@@ -1,0 +1,75 @@
+/* The approval card: amber, like the awaiting_approval chip, inside the agent's message. */
+.card {
+  margin-top: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid rgba(255, 181, 71, 0.45);
+  border-radius: 12px;
+  background: rgba(255, 181, 71, 0.06);
+  box-shadow: 0 0 22px rgba(255, 181, 71, 0.12);
+}
+
+.action {
+  margin: 0;
+  font: 600 18px var(--mono);
+  color: var(--amber);
+}
+
+.reason {
+  margin: 0;
+  color: var(--dim);
+}
+
+.args {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  font: 12px var(--mono);
+}
+
+.arg {
+  display: contents;
+}
+
+.args dt {
+  color: var(--faint);
+}
+
+.args dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.noteLabel {
+  font: 500 11px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.note {
+  resize: vertical;
+  font: 13px var(--sans);
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.note:focus-visible {
+  outline: none;
+  border-color: rgba(255, 181, 71, 0.6);
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.problem {
+  margin: 0;
+  color: var(--red);
+}

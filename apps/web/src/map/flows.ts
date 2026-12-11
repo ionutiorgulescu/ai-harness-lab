@@ -1,5 +1,5 @@
 import type { RunEvent } from '../api/types';
-import { FINAL_EVENTS, processOf } from '../runs/events';
+import { FINAL_EVENTS, processOf } from '../events/events';
 
 export type NodeId = 'browser' | 'api' | 'gateway' | 'ollama' | 'postgres' | 'sandbox';
 export type EdgeId =
@@ -52,10 +52,14 @@ export function hops(event: RunEvent): Hop[] {
         { edge: `api-${toolTarget(event.data.tool)}`, back: false, traffic: 'tool' },
       ];
     case 'tool.finished':
+      // A denied call never reached its tool: nothing comes back from it.
+      if (event.data.status === 'DENIED') return SAVED;
       return [
         { edge: `api-${toolTarget(event.data.tool)}`, back: true, traffic: 'tool' },
         ...SAVED,
       ];
+    case 'approval.requested': // the run pauses: nothing goes out until a person decides
+    case 'approval.decided':
     case 'run.finished':
     case 'run.cancelled':
     case 'run.failed':

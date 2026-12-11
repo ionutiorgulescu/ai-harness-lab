@@ -1,0 +1,183 @@
+/* The runs list: a sticky column on the left; a drawer on narrow screens.
+   `.rail[data-open]` and `.toggle[type]` outrank the shared .panel and .button they compose with,
+   which set position and display of their own. */
+.rail[data-open] {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 140px);
+  padding: 14px 10px 12px;
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+
+.new {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.1em;
+  text-decoration: none;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden; /* scrolls down only: a line too long is cut, never scrolled sideways */
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  scrollbar-width: thin;
+}
+
+/* The × sits over the run's top-right corner, beside its link (a button can't be inside a link). */
+.item {
+  position: relative;
+}
+
+.remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  font: 15px/1 var(--mono);
+  cursor: pointer;
+  opacity: 0; /* shown on hover or focus; always on touch screens, below */
+  transition:
+    opacity 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+
+.item:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+
+.remove:hover {
+  color: var(--red);
+  border-color: rgba(255, 99, 99, 0.45);
+}
+
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}
+
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.run:hover {
+  background: rgba(120, 170, 255, 0.06);
+}
+
+.run[aria-current='page'] {
+  background: rgba(77, 226, 255, 0.08);
+  border-color: rgba(77, 226, 255, 0.4);
+}
+
+.question {
+  padding-right: 22px; /* room for the × */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap; /* the size goes under the chip when the rail is too narrow for one line */
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font: 10px var(--mono);
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.chip {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 9px;
+  box-shadow: none;
+}
+
+.size {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis; /* only on a line of its own that is still too long */
+}
+
+.note {
+  margin: 0;
+  padding: 0 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cyan);
+  font: inherit;
+  cursor: pointer;
+}
+
+.more {
+  align-self: center;
+}
+
+.toggle[type] {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  .toggle[type] {
+    display: inline-block;
+    position: fixed;
+    top: 14px;
+    right: 16px;
+    z-index: 7;
+  }
+
+  .rail[data-open] {
+    position: fixed;
+    top: 60px;
+    right: 16px;
+    width: min(320px, calc(100% - 32px));
+    max-height: calc(100vh - 170px);
+    z-index: 6;
+    background: rgba(10, 14, 24, 0.96);
+    display: none;
+  }
+
+  .rail[data-open='true'] {
+    display: flex;
+  }
+}

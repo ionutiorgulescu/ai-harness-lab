@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { Problem, Run, RunPage } from './types';
+import type { Decision, Problem, Run, RunPage } from './types';
 
 /**
  * The typed HTTP client for the Java API, generated from the contract: paths, parameters and
@@ -52,6 +52,25 @@ export async function getRun(id: string): Promise<Run> {
 
 export async function cancelRun(id: string): Promise<Run> {
   return unwrap(await api.POST('/runs/{id}/cancel', { params: { path: { id } } }));
+}
+
+/** Takes a finished run off the runs list; its record is kept. A 409: it is still going. */
+export async function hideRun(id: string): Promise<void> {
+  const { error, response } = await api.DELETE('/runs/{id}', { params: { path: { id } } });
+  if (!response.ok) throw new ApiError(response.status, error);
+}
+
+/**
+ * Approves or denies the call a paused run waits on; the run is queued again. A note goes to the
+ * model when the call is denied. A 409 means the run isn't waiting (any more).
+ */
+export async function decideApproval(id: string, decision: Decision, note?: string): Promise<Run> {
+  return unwrap(
+    await api.POST('/runs/{id}/approval', {
+      params: { path: { id } },
+      body: note ? { decision, note } : { decision },
+    }),
+  );
 }
 
 /** The run's live events (Server-Sent Events), for EventSource. */

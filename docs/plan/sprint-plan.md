@@ -269,6 +269,21 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 - Approval flow across restarts; untrusted news labelled for the model; injection fixture must be blocked.
 - `docs/threat-model.md`: prompt injection, sandbox escape, tool misuse, runaway cost, compromised gateway.
 - _Done when:_ the injection fixture is blocked and audited; an approval survives a restart.
+- _Progress:_ 4.2.1 done: the policy engine (ADR 0017). Each tool declares its side effect;
+  a refused call is saved as `DENIED` with its rule, on record in the run and its `tool.finished`
+  event, and the model is told why. 4.2.2 done: approvals. A trade pauses the run
+  (`awaiting_approval`, no job) until `POST /runs/{id}/approval`; the restart test kills the
+  service during the pause and again mid-trade, and the trade is recorded once. 4.2.3 done:
+  the paper account (ADR 0018). `get_portfolio`, `add_to_watchlist` and `place_paper_order`;
+  orders fill at the snapshot price once approved, once per call, one at a time; cash and
+  positions are worked out from the orders; `GET /portfolio`. 4.2.4 done: the approval card. A paused
+  run shows the waiting call in words ("Buy 10 KO"), why it waits, and Approve / Deny with an
+  optional note for the agent; a call that is refused or waits never gets a `tool.started`.
+  4.2.5 done: prompt injection. `get_news` declares its output untrusted; after it, every change
+  waits for a person (rule `untrusted-input`). Headlines are cleaned and labelled. The INJX
+  fixture's injected headline is held and audited even when the model follows it.
+  `docs/threat-model.md` covers injection, sandbox escape, tool misuse, runaway cost and a
+  compromised gateway. Block 4.2 is done.
 
 **4.3 Web UI (4 h)**
 
@@ -283,8 +298,10 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
   another process taking the run over. Timeline bars run from start to result; finished runs
   can be replayed at 4×. 4.3.3 done: the runs list. `GET /runs` pages newest first with a
   cursor (keyset on `created_at, id`), and the console has a Runs rail on every page that
-  refreshes itself while a run is going. Next: the approval card, the report with a chart and
-  the paper portfolio.
+  refreshes itself while a run is going. The approval card came with block 4.2 (4.2.4). Next:
+  the report with a chart, with a Sources list for answers that used news (links read from the
+  database, domain shown, opened in a new tab, never passed through the model), and the paper
+  portfolio.
 
 ### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 

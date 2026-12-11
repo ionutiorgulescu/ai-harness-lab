@@ -37,6 +37,25 @@ describe('hops', () => {
   });
 });
 
+describe('hops of a denied call', () => {
+  it('sends nothing back from the tool, which never ran', () => {
+    const denied: RunEvent = {
+      seq: 9,
+      type: 'tool.finished',
+      createdAt: '2026-12-10T09:30:09.000Z',
+      data: {
+        step: 3,
+        callId: 'call_6',
+        tool: 'record_trade',
+        status: 'DENIED',
+        ms: 0,
+        rule: 'write-budget',
+      },
+    };
+    expect(hops(denied).map((hop) => hop.edge)).toEqual(['api-postgres', 'browser-api']);
+  });
+});
+
 describe('mapState', () => {
   it('shows Ollama thinking between model.started and model.replied', () => {
     const state = mapState(EVENTS.slice(0, 2));

@@ -70,7 +70,7 @@ class MarketToolsTest {
     }
 
     @Test
-    void the_toolbox_offers_the_market_tools_then_run_python() {
+    void the_toolbox_offers_the_market_tools_then_run_python_then_the_paper_account() {
         assertThat(tools.specs().stream().map(spec -> spec.name()))
                 .containsExactly(
                         "list_tickers",
@@ -81,7 +81,10 @@ class MarketToolsTest {
                         "get_risk_stats",
                         "get_financials",
                         "get_news",
-                        "run_python");
+                        "run_python",
+                        "get_portfolio",
+                        "add_to_watchlist",
+                        "place_paper_order");
     }
 
     @Nested
@@ -241,9 +244,25 @@ class MarketToolsTest {
         JsonNode out = success("get_news", "{\"symbol\":\"ACME\",\"limit\":3}");
 
         assertThat(out.get("note").asString()).isEqualTo(GetNewsTool.UNTRUSTED);
-        assertThat(out.get("articles").get(0).get("title").asString()).isEqualTo("Acme ships a new anvil");
+        JsonNode article = out.get("articles").get(0);
+        assertThat(article.get("untrustedText").asString()).isEqualTo("Acme ships a new anvil");
+        assertThat(article.has("link")).isFalse(); // a stranger's URL is of no use to the model
+        assertThat(tools.find("get_news").orElseThrow().spec().untrustedOutput())
+                .isTrue();
+        assertThat(tools.find("get_quote").orElseThrow().spec().untrustedOutput())
+                .isFalse();
         assertThat(failure("get_news", "{\"symbol\":\"ACME\",\"limit\":50}"))
                 .isEqualTo("'limit' must be a whole number from 1 to 10.");
+    }
+
+    @Test
+    void headlines_are_cleaned_of_hidden_text_and_cut_to_length() {
+        assertThat(GetNewsTool.clean("Acme\u200b ships\n\tanvils\u202e  ")).isEqualTo("Acme ships anvils");
+        String longest = GetNewsTool.clean("a".repeat(400));
+        assertThat(longest).hasSize(GetNewsTool.MAX_HEADLINE).endsWith("…");
+        assertThat(GetNewsTool.clean("😀".repeat(400)))
+                .hasSize(2 * (GetNewsTool.MAX_HEADLINE - 1) + 1); // whole emoji only, then the ellipsis
+        assertThat(GetNewsTool.clean(null)).isNull();
     }
 
     private JsonNode success(String tool, String arguments) {

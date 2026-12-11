@@ -13,8 +13,12 @@ import lab.aiharness.core.json.JsonString;
  * on its first model call.
  *
  * @param parameters a JSON Schema (draft 2020-12) describing an object
+ * @param effect what calling the tool changes; the model isn't told, the policy is
+ * @param untrustedOutput its result holds text written by third parties (news headlines): a run
+ *     that has read it may have been told what to do by a stranger, and the policy treats it so
  */
-public record ToolSpec(String name, String description, JsonObject parameters) {
+public record ToolSpec(
+        String name, String description, JsonObject parameters, SideEffect effect, boolean untrustedOutput) {
 
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
@@ -31,5 +35,16 @@ public record ToolSpec(String name, String description, JsonObject parameters) {
             throw new IllegalArgumentException(
                     "Tool '" + name + "': the parameters schema must describe an object (\"type\": \"object\")");
         }
+        requireNonNull(effect, "effect");
+    }
+
+    /** A tool whose result is our own data. */
+    public ToolSpec(String name, String description, JsonObject parameters, SideEffect effect) {
+        this(name, description, parameters, effect, false);
+    }
+
+    /** A tool that only reads our own data. */
+    public ToolSpec(String name, String description, JsonObject parameters) {
+        this(name, description, parameters, SideEffect.NONE, false);
     }
 }

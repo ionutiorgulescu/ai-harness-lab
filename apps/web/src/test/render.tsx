@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { Console } from '../Console';
-import { ThreadProvider } from '../runs/thread';
+import { Console } from '../app/Console';
+import { ThreadProvider } from '../app/thread';
 
 /** The app as App.tsx builds it, at `path`, with no retries (failures show at once). */
 export function renderApp(path: string) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    // as the app's, but no retries: two components reading one run within a second share it
+    defaultOptions: { queries: { retry: false, staleTime: 1000 }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>

@@ -14,14 +14,14 @@ class ResumedAgentLoopTest extends AgentLoopTest {
     @Override
     RunResult run(LoopLimits limits, Tool... tools) {
         RunRequest request = request(tools);
-        var saved = RunStateCodec.encode(new AgentLoop(gateway, limits, clock).start(request));
+        var saved = RunStateCodec.encode(new AgentLoop(gateway, limits, clock, policy).start(request));
         while (true) {
             RunState state = RunStateCodec.decode(saved);
             assertThat(RunStateCodec.encode(state)).isEqualTo(saved); // nothing lost on the way
             if (state.finished()) {
                 return state.result();
             }
-            saved = RunStateCodec.encode(new AgentLoop(gateway, limits, clock).advance(request, state));
+            saved = RunStateCodec.encode(new AgentLoop(gateway, limits, clock, policy).advance(request, state));
         }
     }
 }

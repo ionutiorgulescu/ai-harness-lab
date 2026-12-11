@@ -4,6 +4,7 @@ import java.time.Duration;
 import lab.aiharness.app.json.JsonValues;
 import lab.aiharness.core.json.JsonObject;
 import lab.aiharness.core.json.JsonString;
+import lab.aiharness.core.tool.SideEffect;
 import lab.aiharness.core.tool.Tool;
 import lab.aiharness.core.tool.ToolContext;
 import lab.aiharness.core.tool.ToolResult;
@@ -12,7 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A tool with a side effect, standing in for paper trading (block 4.3): it records a trade, then
+ * A tool with a side effect, standing in for paper trading (block 4.2): it records a trade, then
  * waits for a slow "broker". Recording is keyed by the call's idempotency key, so a call run again
  * after a crash records nothing new and says so.
  */
@@ -25,7 +26,8 @@ final class RecordTradeTool implements Tool {
                     {"type": "object",
                      "properties": {"symbol": {"type": "string"}, "quantity": {"type": "integer"}},
                      "required": ["symbol", "quantity"], "additionalProperties": false}
-                    """, Object.class)));
+                    """, Object.class)),
+            SideEffect.MONEY);
 
     private final JdbcClient jdbc;
     private final Duration brokerDelay;

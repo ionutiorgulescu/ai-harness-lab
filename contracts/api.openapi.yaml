@@ -36,6 +36,8 @@ security: []
 tags:
   - name: runs
     description: Questions and the runs that answer them
+  - name: paper
+    description: The paper account the agent trades in (simulated money, never real)
 
 paths:
   /runs:
@@ -44,7 +46,7 @@ paths:
       tags: [runs]
       summary: List runs, newest first
       description: |
-        A page of runs, newest first, each as a short summary. To read on, send the page's
+        A page of runs, newest first, each as a short summary; hidden runs are left out. To read on, send the page's
         `next` back as `cursor`. A cursor continues after the last run you saw, so runs asked
         in the meantime don't shift the pages: nothing is shown twice or skipped.
       parameters:
@@ -143,6 +145,27 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: hideRun
+      tags: [runs]
+      summary: Take a finished run off the list
+      description: |
+        Hides a finished run: the runs list no longer shows it. Nothing is deleted: its events
+        stay on record, and the run can still be read by its id, with `hiddenAt`. Hiding a hidden
+        run again changes nothing. A run still going must be cancelled first.
+      responses:
+        '204':
+          description: The run is hidden.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The run is still going (queued, running or waiting for approval).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /runs/{id}/cancel:
     parameters:
@@ -151,7 +174,7 @@ paths:
       operationId: cancelRun
       tags: [runs]
       summary: Cancel a run
-      description: Stops a queued or running run. A late reply from the model is thrown away.
+      description: Stops a run that hasn't finished. A late reply from the model is thrown away.
       responses:
         '200':
           description: The cancelled run.
@@ -165,6 +188,41 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: The run has already finished.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /runs/{id}/approval:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: decideApproval
+      tags: [runs]
+      summary: Approve or deny the tool call a paused run waits on
+      description: |
+        A run whose status is `awaiting_approval` waits for a person to decide on one tool call
+        (`pendingApproval`). The decision queues the run again: an approved call then runs (the
+        policy's hard limits still apply); a denied one doesn't, and the model reads the note.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+      responses:
+        '200':
+          description: The run, queued again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The run isn't waiting for a decision.
           content:
             application/problem+json:
               schema:
@@ -227,6 +285,23 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /portfolio:
+    get:
+      operationId: getPortfolio
+      tags: [paper]
+      summary: Read the paper account
+      description: |
+        Cash, the shares held and the watchlist. Values use the market-data snapshot's latest
+        prices; amounts are rounded to cents. Only the agent's tools change the account, and every
+        order waits for a person to approve it.
+      responses:
+        '200':
+          description: The account as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Portfolio'
+
 components:
   parameters:
     RunId:
@@ -272,9 +347,10 @@ components:
 
     RunStatus:
       type: string
-      enum: [queued, running, answered, stopped, failed, cancelled]
+      enum: [queued, running, awaiting_approval, answered, stopped, failed, cancelled]
       description: |
         `queued → running → answered | stopped | failed | cancelled`. The last four are final.
+        `awaiting_approval`: paused until a person decides on a tool call; then `queued` again.
         `stopped` means the run ended on a limit or a model failure (see `stopReason`);
         `failed` means a bug ended it.
 
@@ -311,6 +387,46 @@ components:
         createdAt:
           type: string
           format: date-time
+        pendingApproval:
+          $ref: '#/components/schemas/PendingApproval'
+        hiddenAt:
+          type: string
+          format: date-time
+          description: When the run was taken off the runs list. Absent while it is listed.
+
+    PendingApproval:
+      type: object
+      description: The tool call a paused run waits on. Present while the status is `awaiting_approval`.
+      required: [callId, tool, arguments, rule, reason, requestedAt]
+      properties:
+        callId:
+          type: string
+        tool:
+          type: string
+        arguments:
+          type: object
+          additionalProperties: true
+          description: The call's arguments, as the model wrote them.
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
+        reason:
+          type: string
+          description: Why the policy asks a person, in words.
+        requestedAt:
+          type: string
+          format: date-time
+
+    ApprovalRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, deny]
+        note:
+          type: string
+          maxLength: 500
+          description: Optional. When the call is denied, the model reads it.
 
     RunPage:
       type: object
@@ -352,6 +468,70 @@ components:
           format: date-time
           description: Present once the run has ended.
 
+    Portfolio:
+      type: object
+      required: [startingCash, cash, positionsValue, totalValue, profitLoss, positions, watchlist]
+      properties:
+        startingCash:
+          type: number
+          description: What the account opened with.
+        cash:
+          type: number
+          description: What is left to buy with.
+        positionsValue:
+          type: number
+          description: What the positions are worth; one with no price counts at its cost.
+        totalValue:
+          type: number
+          description: Cash plus positions.
+        profitLoss:
+          type: number
+          description: Gained or lost since the account opened, sales included.
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+        watchlist:
+          type: array
+          items:
+            $ref: '#/components/schemas/WatchlistEntry'
+
+    Position:
+      type: object
+      description: Shares held in one ticker. Price, value and profit are left out if the data has no price for it now.
+      required: [symbol, shares, averageCost]
+      properties:
+        symbol:
+          type: string
+          example: KO
+        shares:
+          type: integer
+          minimum: 1
+        averageCost:
+          type: number
+          description: What each share held cost, on average; a sale doesn't change it.
+        price:
+          type: number
+          description: The snapshot's latest price.
+        value:
+          type: number
+        profitLoss:
+          type: number
+          description: Not yet realised, at the latest price.
+
+    WatchlistEntry:
+      type: object
+      required: [symbol, reason, addedAt]
+      properties:
+        symbol:
+          type: string
+        reason:
+          type: string
+          maxLength: 300
+        addedAt:
+          type: string
+          format: date-time
+
     StopReason:
       type: string
       enum: [MAX_STEPS, TOKEN_BUDGET, TIMEOUT, REPEATED_CALL, TRUNCATED, NO_ANSWER, MODEL_FAILED]
@@ -362,7 +542,17 @@ components:
 
     ToolStatus:
       type: string
-      enum: [SUCCEEDED, FAILED, INVALID_ARGUMENTS, UNKNOWN_TOOL, CRASHED]
+      enum: [SUCCEEDED, FAILED, INVALID_ARGUMENTS, UNKNOWN_TOOL, CRASHED, DENIED]
+      description: '`DENIED`: the policy refused the call before it ran; `rule` says which check.'
+
+    PolicyRule:
+      type: string
+      description: |
+        The policy check that refused a call, or asked a person to approve it, for the audit.
+        `person`: someone denied the call. `order-size`: a paper order over the size limit.
+        `money-needs-approval`: the call moves (paper) money. `untrusted-input`: the run read
+        untrusted text (news) before this change.
+      example: write-budget
 
     Step:
       type: object
@@ -406,6 +596,8 @@ components:
         elapsedMs:
           type: integer
           minimum: 0
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
 
     Usage:
       type: object
@@ -431,6 +623,8 @@ components:
         - $ref: '#/components/schemas/ModelRepliedEvent'
         - $ref: '#/components/schemas/ToolStartedEvent'
         - $ref: '#/components/schemas/ToolFinishedEvent'
+        - $ref: '#/components/schemas/ApprovalRequestedEvent'
+        - $ref: '#/components/schemas/ApprovalDecidedEvent'
         - $ref: '#/components/schemas/RunFinishedEvent'
         - $ref: '#/components/schemas/RunCancelledEvent'
         - $ref: '#/components/schemas/RunFailedEvent'
@@ -442,6 +636,8 @@ components:
           model.replied: '#/components/schemas/ModelRepliedEvent'
           tool.started: '#/components/schemas/ToolStartedEvent'
           tool.finished: '#/components/schemas/ToolFinishedEvent'
+          approval.requested: '#/components/schemas/ApprovalRequestedEvent'
+          approval.decided: '#/components/schemas/ApprovalDecidedEvent'
           run.finished: '#/components/schemas/RunFinishedEvent'
           run.cancelled: '#/components/schemas/RunCancelledEvent'
           run.failed: '#/components/schemas/RunFailedEvent'
@@ -514,6 +710,28 @@ components:
               const: tool.finished
             data:
               $ref: '#/components/schemas/ToolFinishedData'
+
+    ApprovalRequestedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: approval.requested
+            data:
+              $ref: '#/components/schemas/ApprovalRequestedData'
+
+    ApprovalDecidedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              const: approval.decided
+            data:
+              $ref: '#/components/schemas/ApprovalDecidedData'
 
     RunFinishedEvent:
       allOf:
@@ -644,6 +862,36 @@ components:
         ms:
           type: integer
           minimum: 0
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
+
+    ApprovalRequestedData:
+      type: object
+      description: The run paused; the call waits for a person.
+      required: [step, callId, tool, rule]
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        callId:
+          type: string
+        tool:
+          type: string
+        rule:
+          $ref: '#/components/schemas/PolicyRule'
+
+    ApprovalDecidedData:
+      type: object
+      description: A person decided; the run is queued again.
+      required: [callId, tool, decision]
+      properties:
+        callId:
+          type: string
+        tool:
+          type: string
+        decision:
+          type: string
+          enum: [approve, deny]
 
     RunFinishedData:
       type: object

@@ -9,6 +9,7 @@ import lab.aiharness.app.json.JsonValues;
 import lab.aiharness.app.runs.RunStore.StoredRun;
 import lab.aiharness.core.gateway.ModelReply;
 import lab.aiharness.core.json.Json;
+import lab.aiharness.core.loop.PendingApproval;
 import lab.aiharness.core.loop.RunResult;
 import lab.aiharness.core.loop.RunState;
 import lab.aiharness.core.loop.Step;
@@ -32,7 +33,28 @@ public record RunResponse(
         @Nullable String detail,
         List<StepView> steps,
         UsageView usage,
-        Instant createdAt) {
+        Instant createdAt,
+        @Nullable ApprovalView pendingApproval,
+        @Nullable Instant hiddenAt) {
+
+    /** The tool call a paused run waits on, as the person deciding sees it. */
+    public record ApprovalView(
+            String callId, String tool, @Nullable Object arguments, String rule, String reason, Instant requestedAt) {
+
+        static @Nullable ApprovalView of(RunState state) {
+            PendingApproval approval = state.approval();
+            if (approval == null || !approval.waiting()) {
+                return null;
+            }
+            return new ApprovalView(
+                    approval.callId(),
+                    approval.tool(),
+                    JsonValues.toWire(approval.arguments()),
+                    approval.rule(),
+                    approval.reason(),
+                    approval.requestedAt());
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record StepView(
@@ -46,7 +68,13 @@ public record RunResponse(
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ToolCallView(
-            String id, String tool, @Nullable Object arguments, String status, String observation, long elapsedMs) {}
+            String id,
+            String tool,
+            @Nullable Object arguments,
+            String status,
+            String observation,
+            long elapsedMs,
+            @Nullable String rule) {}
 
     public record UsageView(int promptTokens, int completionTokens) {
 
@@ -64,10 +92,36 @@ public record RunResponse(
         String question = run.question();
         String status = run.status().value();
         Instant created = run.createdAt();
+        Instant hidden = run.hiddenAt();
         return switch (state.outcome()) {
-            case null -> new RunResponse(id, question, status, null, null, null, null, steps, usage, created);
+            case null ->
+                new RunResponse(
+                        id,
+                        question,
+                        status,
+                        null,
+                        null,
+                        null,
+                        null,
+                        steps,
+                        usage,
+                        created,
+                        ApprovalView.of(state),
+                        hidden);
             case RunResult.Answered answered ->
-                new RunResponse(id, question, status, "answered", answered.answer(), null, null, steps, usage, created);
+                new RunResponse(
+                        id,
+                        question,
+                        status,
+                        "answered",
+                        answered.answer(),
+                        null,
+                        null,
+                        steps,
+                        usage,
+                        created,
+                        null,
+                        hidden);
             case RunResult.Stopped stopped ->
                 new RunResponse(
                         id,
@@ -79,7 +133,9 @@ public record RunResponse(
                         stopped.detail(),
                         steps,
                         usage,
-                        created);
+                        created,
+                        null,
+                        hidden);
         };
     }
 
@@ -108,6 +164,7 @@ public record RunResponse(
                 arguments == null ? null : JsonValues.toWire(arguments),
                 execution.status().name(),
                 execution.observation(),
-                execution.elapsed().toMillis());
+                execution.elapsed().toMillis(),
+                execution.rule());
     }
 }

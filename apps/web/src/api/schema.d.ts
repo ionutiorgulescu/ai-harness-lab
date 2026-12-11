@@ -10,7 +10,7 @@ export interface paths {
         };
         /**
          * List runs, newest first
-         * @description A page of runs, newest first, each as a short summary. To read on, send the page's
+         * @description A page of runs, newest first, each as a short summary; hidden runs are left out. To read on, send the page's
          *     `next` back as `cursor`. A cursor continues after the last run you saw, so runs asked
          *     in the meantime don't shift the pages: nothing is shown twice or skipped.
          */
@@ -43,7 +43,13 @@ export interface paths {
         get: operations["getRun"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Take a finished run off the list
+         * @description Hides a finished run: the runs list no longer shows it. Nothing is deleted: its events
+         *     stay on record, and the run can still be read by its id, with `hiddenAt`. Hiding a hidden
+         *     run again changes nothing. A run still going must be cancelled first.
+         */
+        delete: operations["hideRun"];
         options?: never;
         head?: never;
         patch?: never;
@@ -63,9 +69,34 @@ export interface paths {
         put?: never;
         /**
          * Cancel a run
-         * @description Stops a queued or running run. A late reply from the model is thrown away.
+         * @description Stops a run that hasn't finished. A late reply from the model is thrown away.
          */
         post: operations["cancelRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or deny the tool call a paused run waits on
+         * @description A run whose status is `awaiting_approval` waits for a person to decide on one tool call
+         *     (`pendingApproval`). The decision queues the run again: an approved call then runs (the
+         *     policy's hard limits still apply); a denied one doesn't, and the model reads the note.
+         */
+        post: operations["decideApproval"];
         delete?: never;
         options?: never;
         head?: never;
@@ -119,6 +150,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the paper account
+         * @description Cash, the shares held and the watchlist. Values use the market-data snapshot's latest
+         *     prices; amounts are rounded to cents. Only the agent's tools change the account, and every
+         *     order waits for a person to approve it.
+         */
+        get: operations["getPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -132,11 +185,12 @@ export interface components {
         };
         /**
          * @description `queued → running → answered | stopped | failed | cancelled`. The last four are final.
+         *     `awaiting_approval`: paused until a person decides on a tool call; then `queued` again.
          *     `stopped` means the run ended on a limit or a model failure (see `stopReason`);
          *     `failed` means a bug ended it.
          * @enum {string}
          */
-        RunStatus: "queued" | "running" | "answered" | "stopped" | "failed" | "cancelled";
+        RunStatus: "queued" | "running" | "awaiting_approval" | "answered" | "stopped" | "failed" | "cancelled";
         Run: {
             /** Format: uuid */
             id: string;
@@ -157,6 +211,32 @@ export interface components {
             usage: components["schemas"]["Usage"];
             /** Format: date-time */
             createdAt: string;
+            pendingApproval?: components["schemas"]["PendingApproval"];
+            /**
+             * Format: date-time
+             * @description When the run was taken off the runs list. Absent while it is listed.
+             */
+            hiddenAt?: string;
+        };
+        /** @description The tool call a paused run waits on. Present while the status is `awaiting_approval`. */
+        PendingApproval: {
+            callId: string;
+            tool: string;
+            /** @description The call's arguments, as the model wrote them. */
+            arguments: {
+                [key: string]: unknown;
+            };
+            rule: components["schemas"]["PolicyRule"];
+            /** @description Why the policy asks a person, in words. */
+            reason: string;
+            /** Format: date-time */
+            requestedAt: string;
+        };
+        ApprovalRequest: {
+            /** @enum {string} */
+            decision: "approve" | "deny";
+            /** @description Optional. When the call is denied, the model reads it. */
+            note?: string;
         };
         RunPage: {
             items: components["schemas"]["RunSummary"][];
@@ -181,12 +261,56 @@ export interface components {
              */
             finishedAt?: string;
         };
+        Portfolio: {
+            /** @description What the account opened with. */
+            startingCash: number;
+            /** @description What is left to buy with. */
+            cash: number;
+            /** @description What the positions are worth; one with no price counts at its cost. */
+            positionsValue: number;
+            /** @description Cash plus positions. */
+            totalValue: number;
+            /** @description Gained or lost since the account opened, sales included. */
+            profitLoss: number;
+            positions: components["schemas"]["Position"][];
+            watchlist: components["schemas"]["WatchlistEntry"][];
+        };
+        /** @description Shares held in one ticker. Price, value and profit are left out if the data has no price for it now. */
+        Position: {
+            /** @example KO */
+            symbol: string;
+            shares: number;
+            /** @description What each share held cost, on average; a sale doesn't change it. */
+            averageCost: number;
+            /** @description The snapshot's latest price. */
+            price?: number;
+            value?: number;
+            /** @description Not yet realised, at the latest price. */
+            profitLoss?: number;
+        };
+        WatchlistEntry: {
+            symbol: string;
+            reason: string;
+            /** Format: date-time */
+            addedAt: string;
+        };
         /** @enum {string} */
         StopReason: "MAX_STEPS" | "TOKEN_BUDGET" | "TIMEOUT" | "REPEATED_CALL" | "TRUNCATED" | "NO_ANSWER" | "MODEL_FAILED";
         /** @enum {string} */
         FinishReason: "STOP" | "TOOL_CALLS" | "LENGTH";
-        /** @enum {string} */
-        ToolStatus: "SUCCEEDED" | "FAILED" | "INVALID_ARGUMENTS" | "UNKNOWN_TOOL" | "CRASHED";
+        /**
+         * @description `DENIED`: the policy refused the call before it ran; `rule` says which check.
+         * @enum {string}
+         */
+        ToolStatus: "SUCCEEDED" | "FAILED" | "INVALID_ARGUMENTS" | "UNKNOWN_TOOL" | "CRASHED" | "DENIED";
+        /**
+         * @description The policy check that refused a call, or asked a person to approve it, for the audit.
+         *     `person`: someone denied the call. `order-size`: a paper order over the size limit.
+         *     `money-needs-approval`: the call moves (paper) money. `untrusted-input`: the run read
+         *     untrusted text (news) before this change.
+         * @example write-budget
+         */
+        PolicyRule: string;
         Step: {
             number: number;
             model: string;
@@ -207,6 +331,7 @@ export interface components {
             /** @description What the model was told the tool returned. */
             observation: string;
             elapsedMs: number;
+            rule?: components["schemas"]["PolicyRule"];
         };
         Usage: {
             promptTokens: number;
@@ -214,7 +339,7 @@ export interface components {
         };
         RunEventList: components["schemas"]["RunEvent"][];
         /** @description One thing that happened in a run. `type` says which, and the shape of `data`. */
-        RunEvent: components["schemas"]["RunCreatedEvent"] | components["schemas"]["ModelStartedEvent"] | components["schemas"]["ModelRepliedEvent"] | components["schemas"]["ToolStartedEvent"] | components["schemas"]["ToolFinishedEvent"] | components["schemas"]["RunFinishedEvent"] | components["schemas"]["RunCancelledEvent"] | components["schemas"]["RunFailedEvent"];
+        RunEvent: components["schemas"]["RunCreatedEvent"] | components["schemas"]["ModelStartedEvent"] | components["schemas"]["ModelRepliedEvent"] | components["schemas"]["ToolStartedEvent"] | components["schemas"]["ToolFinishedEvent"] | components["schemas"]["ApprovalRequestedEvent"] | components["schemas"]["ApprovalDecidedEvent"] | components["schemas"]["RunFinishedEvent"] | components["schemas"]["RunCancelledEvent"] | components["schemas"]["RunFailedEvent"];
         EventBase: {
             /** @description The event's place in the run, from 1. Also its SSE `id`. */
             seq: number;
@@ -276,6 +401,28 @@ export interface components {
              * @enum {string}
              */
             type: "tool.finished";
+        };
+        ApprovalRequestedEvent: components["schemas"]["EventBase"] & {
+            /** @constant */
+            type: "approval.requested";
+            data: components["schemas"]["ApprovalRequestedData"];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "approval.requested";
+        };
+        ApprovalDecidedEvent: components["schemas"]["EventBase"] & {
+            /** @constant */
+            type: "approval.decided";
+            data: components["schemas"]["ApprovalDecidedData"];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "approval.decided";
         };
         RunFinishedEvent: components["schemas"]["EventBase"] & {
             /** @constant */
@@ -357,6 +504,21 @@ export interface components {
             tool: string;
             status: components["schemas"]["ToolStatus"];
             ms: number;
+            rule?: components["schemas"]["PolicyRule"];
+        };
+        /** @description The run paused; the call waits for a person. */
+        ApprovalRequestedData: {
+            step: number;
+            callId: string;
+            tool: string;
+            rule: components["schemas"]["PolicyRule"];
+        };
+        /** @description A person decided; the run is queued again. */
+        ApprovalDecidedData: {
+            callId: string;
+            tool: string;
+            /** @enum {string} */
+            decision: "approve" | "deny";
         };
         RunFinishedData: {
             /** @enum {string} */
@@ -518,6 +680,38 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    hideRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run is hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The run is still going (queued, running or waiting for approval). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     cancelRun: {
         parameters: {
             query?: never;
@@ -542,6 +736,44 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             /** @description The run has already finished. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decideApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description The run, queued again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The run isn't waiting for a decision. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -608,6 +840,26 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account as it stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
         };
     };
 }

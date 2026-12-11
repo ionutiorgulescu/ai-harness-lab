@@ -7,6 +7,7 @@ import lab.aiharness.app.runs.RunStore.NewEvent;
 import lab.aiharness.core.gateway.ModelReply;
 import lab.aiharness.core.json.JsonObject;
 import lab.aiharness.core.loop.NextPiece;
+import lab.aiharness.core.loop.PendingApproval;
 import lab.aiharness.core.loop.RunResult.Answered;
 import lab.aiharness.core.loop.RunResult.Stopped;
 import lab.aiharness.core.loop.RunState;
@@ -84,14 +85,27 @@ final class RunEvents {
         List<ToolExecution> executionsBefore = executionsOf(before);
         List<ToolExecution> executionsAfter = executionsOf(after);
         for (ToolExecution execution : executionsAfter.subList(executionsBefore.size(), executionsAfter.size())) {
+            var toolFinished = JsonObject.builder()
+                    .put("step", stepsAfter.size())
+                    .put("callId", execution.callId())
+                    .put("tool", execution.toolName())
+                    .put("status", execution.status().name())
+                    .put("ms", execution.elapsed().toMillis());
+            String rule = execution.rule();
+            if (rule != null) {
+                toolFinished.put("rule", rule); // the audit: which guardrail refused the call
+            }
+            events.add(new NewEvent("tool.finished", toolFinished.build()));
+        }
+        PendingApproval approval = after.approval();
+        if (after.awaitingApproval() && approval != null) {
             events.add(new NewEvent(
-                    "tool.finished",
+                    "approval.requested",
                     JsonObject.builder()
-                            .put("step", stepsAfter.size())
-                            .put("callId", execution.callId())
-                            .put("tool", execution.toolName())
-                            .put("status", execution.status().name())
-                            .put("ms", execution.elapsed().toMillis())
+                            .put("step", after.steps().size() + 1)
+                            .put("callId", approval.callId())
+                            .put("tool", approval.tool())
+                            .put("rule", approval.rule())
                             .build()));
         }
         if (after.finished()) {
@@ -106,6 +120,21 @@ final class RunEvents {
             events.add(new NewEvent("run.finished", finished.build()));
         }
         return events;
+    }
+
+    /** A person decided on the call the run waited for. Their note stays in the state. */
+    static NewEvent decided(PendingApproval decided) {
+        PendingApproval.Verdict verdict = decided.verdict();
+        if (verdict == null) {
+            throw new IllegalArgumentException("Not decided yet");
+        }
+        return new NewEvent(
+                "approval.decided",
+                JsonObject.builder()
+                        .put("callId", decided.callId())
+                        .put("tool", decided.tool())
+                        .put("decision", verdict == PendingApproval.Verdict.APPROVED ? "approve" : "deny")
+                        .build());
     }
 
     static NewEvent cancelled() {
@@ -125,7 +154,7 @@ final class RunEvents {
     /** The status a state means: running until it has an outcome. */
     static RunStatus status(RunState state) {
         return switch (state.outcome()) {
-            case null -> RunStatus.RUNNING;
+            case null -> state.awaitingApproval() ? RunStatus.AWAITING_APPROVAL : RunStatus.RUNNING;
             case Answered ignored -> RunStatus.ANSWERED;
             case Stopped ignored -> RunStatus.STOPPED;
         };

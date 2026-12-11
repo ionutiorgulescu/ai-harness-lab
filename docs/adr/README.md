@@ -21,3 +21,6 @@ Format: [Michael Nygard's ADR template](https://cognitect.com/blog/2011/11/15/do
 | [0014](0014-sandbox-for-agent-code.md)        | Sandbox: a locked-down Docker container per call               | Accepted                                                    |
 | [0015](0015-raw-generation-for-tool-calls.md) | Read Qwen3 tool calls from the raw output                      | Accepted                                                    |
 | [0016](0016-web-console-stack.md)             | Web console: React, Vite, a typed client from the API contract | Accepted                                                    |
+| [0017](0017-tool-call-policy.md)              | A policy checked before every tool call                        | Accepted                                                    |
+| [0018](0018-paper-account.md)                 | The paper account: orders on record, positions worked out      | Accepted                                                    |
+| [0019](0019-hide-runs.md)                     | Runs are hidden from the list, never deleted                   | Accepted                                                    |

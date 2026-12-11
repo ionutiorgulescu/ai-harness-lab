@@ -3,6 +3,7 @@ package lab.aiharness.app.tools;
 import lab.aiharness.app.marketdata.MarketQueries;
 import lab.aiharness.core.json.Json;
 import lab.aiharness.core.json.JsonObject;
+import lab.aiharness.core.tool.SideEffect;
 import lab.aiharness.core.tool.Tool;
 import lab.aiharness.core.tool.ToolResult;
 import lab.aiharness.core.tool.ToolSpec;
@@ -18,8 +19,13 @@ abstract class MarketTool implements Tool {
     private final ToolSpec spec;
 
     MarketTool(MarketQueries queries, String name, String description, String parameters) {
+        this(queries, name, description, parameters, false);
+    }
+
+    /** {@code untrustedOutput}: the result holds third-party text (see {@code ToolSpec}). */
+    MarketTool(MarketQueries queries, String name, String description, String parameters, boolean untrustedOutput) {
         this.queries = queries;
-        this.spec = new ToolSpec(name, description, ToolJson.object(parameters));
+        this.spec = new ToolSpec(name, description, ToolJson.object(parameters), SideEffect.NONE, untrustedOutput);
     }
 
     @Override

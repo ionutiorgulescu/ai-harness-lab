@@ -45,10 +45,12 @@ final class Arguments {
     }
 
     int integer(String name, int fallback, int min, int max) {
-        Json value = values.get(name).orElse(null);
-        if (value == null) {
-            return fallback;
-        }
+        return values.get(name).isEmpty() ? fallback : integer(name, min, max);
+    }
+
+    /** A required whole number from {@code min} to {@code max}. */
+    int integer(String name, int min, int max) {
+        Json value = values.get(name).orElseThrow(() -> new ToolProblem("'" + name + "' is required."));
         if (value instanceof JsonNumber number) {
             BigDecimal n = number.value();
             if (n.stripTrailingZeros().scale() <= 0

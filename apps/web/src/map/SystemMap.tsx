@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { RunEvent } from '../api/types';
-import ui from '../ui/ui.module.css';
+import ui from '../shared/ui.module.css';
 import { hops, mapState, type EdgeId, type NodeId } from './flows';
 import { PacketPlayer } from './packets';
 import styles from './SystemMap.module.css';

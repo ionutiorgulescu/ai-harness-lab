@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lab.aiharness.app.config.WorkerProperties;
@@ -21,6 +22,7 @@ import lab.aiharness.app.runs.RunStore.StoredRun;
 import lab.aiharness.core.gateway.ModelOptions;
 import lab.aiharness.core.loop.AgentLoop;
 import lab.aiharness.core.loop.NextPiece;
+import lab.aiharness.core.loop.PendingApproval;
 import lab.aiharness.core.loop.RunRequest;
 import lab.aiharness.core.loop.RunState;
 import lab.aiharness.core.prompt.SystemPrompt;
@@ -89,7 +91,7 @@ public class RunService {
      * Like {@link #submit(String)}, with the request's idempotency key: a key seen before returns
      * the run it started, instead of starting another (Stripe's {@code Idempotency-Key}).
      *
-     * @throws IdempotencyKeyReusedException if the key was used before for a different question
+     * @throws KeyReusedException if the key was used before for a different question
      */
     public Submitted submit(String question, @Nullable String idempotencyKey) {
         if (idempotencyKey == null) {
@@ -111,7 +113,7 @@ public class RunService {
     private Optional<Submitted> replay(IdempotencyKey key) {
         return store.findByIdempotencyKey(key.key()).map(earlier -> {
             if (!earlier.requestHash().equals(key.requestHash())) {
-                throw new IdempotencyKeyReusedException(key.key());
+                throw new KeyReusedException(key.key());
             }
             return new Submitted(store.find(earlier.id()).orElseThrow(), true);
         });
@@ -171,7 +173,7 @@ public class RunService {
      * dropped: its save finds the run changed and is refused.
      *
      * @return the cancelled run, or empty if there is no run with this id
-     * @throws RunFinishedException if the run had already finished
+     * @throws FinishedException if the run had already finished
      */
     public Optional<StoredRun> cancel(UUID id) {
         for (int tries = 1; ; tries++) {
@@ -181,7 +183,7 @@ public class RunService {
             }
             StoredRun run = found.get();
             if (run.status().isFinal()) {
-                throw new RunFinishedException(run);
+                throw new FinishedException(run);
             }
             try {
                 StoredRun cancelled = transaction.execute(tx -> {
@@ -192,12 +194,65 @@ public class RunService {
                 });
                 log.info("Run {} cancelled", id);
                 return Optional.of(cancelled);
-            } catch (StaleRunException e) {
+            } catch (RunStore.StaleException e) {
                 if (tries == CANCEL_TRIES) {
                     throw e;
                 }
                 // A worker saved a piece in between: look again at the new version.
             }
+        }
+    }
+
+    /**
+     * Takes a finished run off the runs list; its record stays (ADR 0019).
+     *
+     * @return the run as it was found, or empty if there is no run with this id
+     * @throws NotFinishedException if the run is still going
+     */
+    public Optional<StoredRun> hide(UUID id) {
+        Optional<StoredRun> found = store.find(id);
+        if (found.isEmpty()) {
+            return found;
+        }
+        if (!store.hide(id, clock.instant())) {
+            throw new NotFinishedException(found.get());
+        }
+        log.info("Run {} hidden from the list", id);
+        return found;
+    }
+
+    /**
+     * Records a person's decision on the tool call a paused run waits for, and queues the run
+     * again in the same transaction: a worker then runs the call or tells the model it was
+     * declined. Nothing runs here.
+     *
+     * @param note what the person adds; the model reads it if the call is declined
+     * @return the run, queued again, or empty if there is no run with this id
+     * @throws NotAwaitingApprovalException if the run isn't waiting for a decision
+     */
+    public Optional<StoredRun> decide(UUID id, boolean approve, @Nullable String note) {
+        Optional<StoredRun> found = store.find(id);
+        if (found.isEmpty()) {
+            return found;
+        }
+        StoredRun run = found.get();
+        if (run.status() != RunStatus.AWAITING_APPROVAL) {
+            throw new NotAwaitingApprovalException(run);
+        }
+        RunState decided = loop.decide(run.state(), approve, note);
+        PendingApproval approval = Objects.requireNonNull(decided.approval());
+        try {
+            StoredRun queued = transaction.execute(tx -> {
+                StoredRun saved = store.save(
+                        run, RunStatus.QUEUED, decided, clock.instant(), List.of(RunEvents.decided(approval)));
+                queue.enqueue(id);
+                return saved;
+            });
+            log.info("Run {}: call {} {}", id, approval.callId(), approve ? "approved" : "declined");
+            return Optional.of(queued);
+        } catch (RunStore.StaleException e) {
+            // Cancelled, or decided by someone else, in between.
+            throw new NotAwaitingApprovalException(store.find(id).orElseThrow());
         }
     }
 
@@ -217,10 +272,13 @@ public class RunService {
             giveUp(found, job.attempt() - 1); // the earlier tries' workers died before saving
             return;
         }
+        RunRequest request =
+                request(prompt(), found.question()).forRun(found.id().toString());
         StoredRun run;
         try {
-            run = announce(found, job, workerId);
-        } catch (StaleRunException e) {
+            // A call that waits for a person, or is refused, doesn't start: nothing to announce.
+            run = loop.startsWorkNext(request, found.state()) ? announce(found, job, workerId) : found;
+        } catch (RunStore.StaleException e) {
             log.info("Run {} changed before its next piece started; the piece is skipped", found.id());
             return;
         }
@@ -228,8 +286,7 @@ public class RunService {
         RunState next;
         Heartbeat heartbeat = Heartbeat.start(queue, job.runId(), workerId, worker);
         try {
-            next = loop.advance(
-                    request(prompt(), run.question()).forRun(run.id().toString()), run.state());
+            next = loop.advance(request, run.state());
         } catch (RuntimeException e) {
             failed(run, job, workerId, e);
             return;
@@ -245,13 +302,16 @@ public class RunService {
                         next,
                         now,
                         RunEvents.between(run.state(), next, Duration.between(started, now)));
-                if (next.finished()) {
-                    queue.remove(job.runId());
+                if (next.finished() || next.awaitingApproval()) {
+                    queue.remove(job.runId()); // a paused run gets a job again once a person decides
                 } else {
                     queue.next(job.runId());
                 }
                 return s;
             });
+            if (next.awaitingApproval()) {
+                log.info("Run {} paused: a tool call waits for approval", saved.id());
+            }
             if (next.finished()) {
                 log.info(
                         "Run {} {} after {} model calls, {} tokens",
@@ -260,7 +320,7 @@ public class RunService {
                         next.steps().size(),
                         next.usage().totalTokens());
             }
-        } catch (StaleRunException e) {
+        } catch (RunStore.StaleException e) {
             // Cancelled meanwhile, or another worker took the job after this one's lease ran out.
             log.info("Run {} changed while this piece ran; its result is dropped", run.id());
         } catch (RuntimeException e) {
@@ -273,7 +333,7 @@ public class RunService {
      * {@code tool.started}), so watchers see the work while it happens, not only after. The run
      * becomes {@code running}. Returns the run as saved: the piece's own save checks that version.
      *
-     * @throws StaleRunException if the run changed since it was read (cancelled, say)
+     * @throws RunStore.StaleException if the run changed since it was read (cancelled, say)
      */
     private StoredRun announce(StoredRun run, Job job, String workerId) {
         return store.save(
@@ -309,7 +369,7 @@ public class RunService {
                 store.save(run, RunStatus.FAILED, run.state(), clock.instant(), List.of(RunEvents.gaveUp(attempts)));
                 queue.remove(run.id());
             });
-        } catch (StaleRunException e) {
+        } catch (RunStore.StaleException e) {
             log.info("Run {} changed meanwhile; not marked failed", run.id());
         }
     }
@@ -378,6 +438,47 @@ public class RunService {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    /** An idempotency key sent again with a different request: it can't mean both. A 422. */
+    static class KeyReusedException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        KeyReusedException(String key) {
+            super("Idempotency key '" + key + "' was already used for a different question");
+        }
+    }
+
+    /** The run has already finished, so it can't be changed (cancelled, for one). A 409. */
+    static class FinishedException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        FinishedException(StoredRun run) {
+            super("Run " + run.id() + " has already finished: it is "
+                    + run.status().value());
+        }
+    }
+
+    /** The run is still going (queued, running or waiting for a person): it can't be hidden. A 409. */
+    static class NotFinishedException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        NotFinishedException(StoredRun run) {
+            super("Run " + run.id() + " is still " + run.status().value() + ": cancel it first");
+        }
+    }
+
+    /** A decision was sent for a run that isn't waiting for one. A 409. */
+    static class NotAwaitingApprovalException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        NotAwaitingApprovalException(StoredRun run) {
+            super("Run " + run.id() + " is " + run.status().value() + ", not waiting for an approval");
         }
     }
 }
