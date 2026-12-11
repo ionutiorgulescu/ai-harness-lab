@@ -405,11 +405,16 @@ class AgentLoopTest {
     }
 
     static Tool tool(String name, SideEffect effect, Function<JsonObject, ToolResult> body) {
+        return tool(name, effect, false, body);
+    }
+
+    static Tool tool(String name, SideEffect effect, boolean untrustedOutput, Function<JsonObject, ToolResult> body) {
         ToolSpec spec = new ToolSpec(
                 name,
                 "Gets the latest price of a stock.",
                 JsonObject.builder().put("type", "object").build(),
-                effect);
+                effect,
+                untrustedOutput);
         return new Tool() {
             @Override
             public ToolSpec spec() {

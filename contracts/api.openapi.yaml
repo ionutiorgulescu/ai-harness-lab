@@ -525,6 +525,8 @@ components:
       description: |
         The policy check that refused a call, or asked a person to approve it, for the audit.
         `person`: someone denied the call. `order-size`: a paper order over the size limit.
+        `money-needs-approval`: the call moves (paper) money. `untrusted-input`: the run read
+        untrusted text (news) before this change.
       example: write-budget
 
     Step:

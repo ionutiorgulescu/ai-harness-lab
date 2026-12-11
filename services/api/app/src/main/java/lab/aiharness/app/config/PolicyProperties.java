@@ -11,6 +11,7 @@ import lab.aiharness.core.json.JsonObject;
 import lab.aiharness.core.policy.ArgumentRule;
 import lab.aiharness.core.policy.MoneyNeedsApproval;
 import lab.aiharness.core.policy.Policy;
+import lab.aiharness.core.policy.UntrustedInput;
 import lab.aiharness.core.policy.WriteBudget;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -18,8 +19,9 @@ import org.springframework.validation.annotation.Validated;
 /**
  * The guardrails on tool calls: {@code harness.policy.*} in application.yaml, turned into core's
  * {@link Policy}. Checked before every call the model asks for; reads are always allowed, calls
- * that move money (paper money) wait for a person. A refusal wins: an order over the size limit
- * is refused before anyone is asked.
+ * that move money (paper money) wait for a person, and so does every change once the run has read
+ * untrusted text (news). A refusal wins: an order over the size limit is refused before anyone
+ * is asked.
  *
  * @param maxWritesPerRun calls with side effects one run may make
  * @param maxSharesPerOrder the most shares one paper order may buy or sell
@@ -36,6 +38,7 @@ public record PolicyProperties(
         return new Policy(List.of(
                 new WriteBudget(maxWritesPerRun),
                 new ArgumentRule(ORDER_SIZE, PlacePaperOrderTool.NAME, this::orderTooBig),
+                new UntrustedInput(), // before money: its reason is the one a person should read
                 new MoneyNeedsApproval()));
     }
 

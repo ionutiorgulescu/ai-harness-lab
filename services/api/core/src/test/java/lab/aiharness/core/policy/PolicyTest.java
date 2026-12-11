@@ -89,4 +89,27 @@ class PolicyTest {
                         new ProposedCall("record_trade", NO_ARGUMENTS, SideEffect.MONEY, List.of(oneChangeMade), true)))
                 .isInstanceOf(Decision.Deny.class);
     }
+
+    @Test
+    void after_untrusted_text_every_change_waits_for_a_person() {
+        Policy policy = new Policy(List.of(new UntrustedInput(), new MoneyNeedsApproval()));
+        EarlierCall news = new EarlierCall("get_news", SideEffect.NONE, true, true);
+        EarlierCall quote = new EarlierCall("get_quote", SideEffect.NONE, true, false);
+        EarlierCall refusedNews = new EarlierCall("get_news", SideEffect.NONE, false, true);
+
+        assertThat(policy.decide(call(SideEffect.WRITE, quote))).isEqualTo(Decision.ALLOW); // our own data
+        assertThat(policy.decide(call(SideEffect.WRITE, refusedNews))).isEqualTo(Decision.ALLOW); // never read
+        assertThat(policy.decide(call(SideEffect.WRITE, news, quote)))
+                .isEqualTo(new Decision.NeedsApproval(
+                        "untrusted-input",
+                        "This run read untrusted text (get_news) before this call: a person decides"));
+        // Money waits anyway; the untrusted text is the reason shown, as it comes first.
+        assertThat(policy.decide(call(SideEffect.MONEY, news)))
+                .isInstanceOfSatisfying(
+                        Decision.NeedsApproval.class,
+                        ask -> assertThat(ask.rule()).isEqualTo("untrusted-input"));
+        assertThat(policy.decide(new ProposedCall("save_note", NO_ARGUMENTS, SideEffect.WRITE, List.of(news), true)))
+                .isEqualTo(Decision.ALLOW); // a person approved it
+        assertThat(policy.decide(call(SideEffect.NONE, news))).isEqualTo(Decision.ALLOW); // reading on is fine
+    }
 }

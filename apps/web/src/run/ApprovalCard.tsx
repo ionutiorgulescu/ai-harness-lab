@@ -30,7 +30,11 @@ export function ApprovalCard({ runId, approval }: { runId: string; approval: Pen
       <p className={styles.action}>{action(approval.tool, approval.arguments)}</p>
       <p className={styles.reason}>{approval.reason}.</p>
       <dl className={styles.args}>
-        {[['tool', approval.tool] as const, ...details(approval.arguments)].map(([name, value]) => (
+        {[
+          ['rule', approval.rule] as const,
+          ['tool', approval.tool] as const,
+          ...details(approval.arguments),
+        ].map(([name, value]) => (
           <div key={name} className={styles.arg}>
             <dt>{name}</dt>
             <dd>{value}</dd>

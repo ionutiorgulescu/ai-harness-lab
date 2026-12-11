@@ -35,8 +35,20 @@ public record ProposedCall(
      * A call made earlier in the run.
      *
      * @param ran whether it ran (a refused or invalid call didn't)
+     * @param untrustedOutput its tool's result is third-party text (see {@code ToolSpec})
      */
-    public record EarlierCall(String tool, SideEffect effect, boolean ran) {}
+    public record EarlierCall(String tool, SideEffect effect, boolean ran, boolean untrustedOutput) {
+
+        /** A call whose result is our own data. */
+        public EarlierCall(String tool, SideEffect effect, boolean ran) {
+            this(tool, effect, ran, false);
+        }
+
+        /** The model has read third-party text from this call. */
+        public boolean readUntrusted() {
+            return ran && untrustedOutput;
+        }
+    }
 
     /** Calls with side effects that ran earlier in the run. */
     public long writesSoFar() {

@@ -47,6 +47,18 @@ decision has to be on record.
   call that waits for a person, or that the policy or a person refuses. Its `tool.finished`
   (`DENIED`) is its only event.
 
+### Untrusted input (4.2.5)
+
+- **A tool declares whether its result is third-party text** (`ToolSpec.untrustedOutput`); only
+  `get_news` does. The policy sees, for each earlier call, whether it ran and whether its result
+  was untrusted.
+- **Rule `untrusted-input`:** once a run has read untrusted text, every call that changes
+  something waits for a person, even one that normally runs on its own. It comes before
+  `money-needs-approval`, so its reason is the one shown. This is the "Agents Rule of Two":
+  untrusted input and a change of state need a human in the loop. It holds whatever the model
+  decided, so it doesn't depend on the model resisting the injection. See
+  `docs/threat-model.md`.
+
 ## Consequences
 
 - No tool with a side effect can run without passing the rules, whatever the model was told.

@@ -191,7 +191,9 @@ describe('a run, live', () => {
       expect(screen.getByText('AGENT · AWAITING APPROVAL · 0 STEPS')).toBeInTheDocument();
       expect(card).toHaveTextContent('Buy 10 KO');
       expect(card).toHaveTextContent('It moves money (paper money): a person decides.');
-      expect(card).toHaveTextContent('toolplace_paper_ordersymbolKOsidebuyquantity10');
+      expect(card).toHaveTextContent(
+        'rulemoney-needs-approvaltoolplace_paper_ordersymbolKOsidebuyquantity10',
+      );
       expect(screen.getByRole('button', { name: 'CANCEL' })).toBeInTheDocument();
     });
 

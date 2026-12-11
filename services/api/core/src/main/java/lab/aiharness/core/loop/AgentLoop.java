@@ -397,13 +397,21 @@ public final class AgentLoop {
             List<EarlierCall> earlier = before.map(execution -> new EarlierCall(
                             execution.toolName(),
                             effectOf(execution.toolName()),
-                            execution.status().ran()))
+                            execution.status().ran(),
+                            untrusted(execution.toolName())))
                     .toList();
             return new ProposedCall(call.name(), call.arguments(), tool.spec().effect(), earlier, approved);
         }
 
         private SideEffect effectOf(String toolName) {
             return request.toolbox().find(toolName).map(t -> t.spec().effect()).orElse(SideEffect.NONE);
+        }
+
+        private boolean untrusted(String toolName) {
+            return request.toolbox()
+                    .find(toolName)
+                    .map(t -> t.spec().untrustedOutput())
+                    .orElse(false);
         }
 
         private ToolExecution invalid(InvalidToolCall call) {
