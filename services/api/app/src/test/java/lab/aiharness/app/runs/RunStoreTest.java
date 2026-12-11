@@ -172,7 +172,7 @@ class RunStoreTest {
                         midway(),
                         NOW,
                         List.of(new NewEvent("x", JsonObject.builder().build()))))
-                .isInstanceOf(StaleRunException.class)
+                .isInstanceOf(RunStore.StaleException.class)
                 .hasMessage("Run " + loaded.id() + " changed since version 0 was loaded");
         assertThat(store.find(loaded.id()).orElseThrow()).isEqualTo(first);
         assertThat(store.events(loaded.id())).hasSize(1); // the refused save's event was rolled back

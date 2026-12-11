@@ -218,7 +218,7 @@ class RunServiceTest {
         }
 
         assertThatThrownBy(() -> runs.cancel(id))
-                .isInstanceOf(RunFinishedException.class)
+                .isInstanceOf(RunService.FinishedException.class)
                 .hasMessage("Run " + id + " has already finished: it is answered");
         assertThat(runs.cancel(UUID.randomUUID())).isEmpty();
     }

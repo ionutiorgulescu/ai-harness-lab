@@ -117,7 +117,7 @@ public class RunStore {
     /**
      * Saves the run's new status and state, if nobody saved it since {@code run} was loaded.
      *
-     * @throws StaleRunException if someone did
+     * @throws StaleException if someone did
      * @throws IllegalArgumentException if the run can't move from its status to {@code status}
      */
     @Transactional
@@ -141,7 +141,7 @@ public class RunStore {
                 .param("version", run.version())
                 .update();
         if (updated == 0) {
-            throw new StaleRunException(run.id(), run.version());
+            throw new StaleException(run.id(), run.version());
         }
         // The update holds the run's row lock until commit, so no one else appends meanwhile.
         int lastSeq = jdbc.sql("select coalesce(max(seq), 0) from run_events where run_id = :id")
@@ -300,5 +300,18 @@ public class RunStore {
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
         return rs.getObject(column, OffsetDateTime.class).toInstant();
+    }
+
+    /**
+     * Someone else saved the run after it was loaded: saving would overwrite their work. Load it
+     * again and redo the piece, or leave the run to whoever has it.
+     */
+    static class StaleException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        StaleException(UUID id, int version) {
+            super("Run " + id + " changed since version " + version + " was loaded");
+        }
     }
 }

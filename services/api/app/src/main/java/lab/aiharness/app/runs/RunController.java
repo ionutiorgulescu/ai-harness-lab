@@ -1,8 +1,11 @@
 package lab.aiharness.app.runs;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
@@ -11,10 +14,12 @@ import java.util.UUID;
 import lab.aiharness.app.runs.RunService.Submitted;
 import lab.aiharness.app.runs.RunStore.StoredRun;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -43,6 +48,41 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 class RunController {
 
     static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+
+    /**
+     * The body of {@code POST /runs}, validated like a NestJS DTO with class-validator. The
+     * question arrives trimmed (validation runs after, so a blank one is still a 400).
+     */
+    record AskRequest(@NotBlank @Size(max = 2_000) String question) {
+
+        AskRequest {
+            question = question == null ? null : question.strip();
+        }
+    }
+
+    /**
+     * A person's decision on a paused run's tool call. The note arrives trimmed, and a blank one
+     * as none: the record's constructor does it, as {@code @Transform} would on a NestJS DTO.
+     */
+    record ApprovalRequest(
+            @NotNull Verdict decision,
+            @Nullable @Size(max = 500) String note) {
+
+        ApprovalRequest {
+            note = note == null || note.isBlank() ? null : note.strip();
+        }
+
+        boolean approved() {
+            return decision == Verdict.APPROVE;
+        }
+
+        enum Verdict {
+            @JsonProperty("approve")
+            APPROVE,
+            @JsonProperty("deny")
+            DENY
+        }
+    }
 
     private final RunService runs;
     private final RunEventStream stream;
@@ -105,28 +145,28 @@ class RunController {
     }
 
     @ExceptionHandler
-    ProblemDetail notFinished(RunNotFinishedException e) {
+    ProblemDetail notFinished(RunService.NotFinishedException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler
-    ProblemDetail notAwaiting(NotAwaitingApprovalException e) {
+    ProblemDetail notAwaiting(RunService.NotAwaitingApprovalException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler
-    ProblemDetail finished(RunFinishedException e) {
+    ProblemDetail finished(RunService.FinishedException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler
-    ProblemDetail keyReused(IdempotencyKeyReusedException e) {
+    ProblemDetail keyReused(RunService.KeyReusedException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     }
 
     /**
      * A page of runs, newest first. {@code limit} is checked like a DTO field; a {@code cursor}
-     * that isn't one this service gave out fails its conversion ({@link RunCursorConverter}). Both
+     * that isn't one this service gave out fails its conversion ({@link CursorParam}). Both
      * are 400s before this method runs.
      */
     @GetMapping("/runs")
@@ -167,5 +207,19 @@ class RunController {
 
     private static ErrorResponseException problem(HttpStatus status, String detail) {
         return new ErrorResponseException(status, ProblemDetail.forStatusAndDetail(status, detail), null);
+    }
+
+    /**
+     * Lets an endpoint take a {@link RunCursor} as a request parameter, like a NestJS pipe that
+     * parses a query value: text that isn't a cursor fails the conversion, which Spring answers with
+     * a 400 problem response before the endpoint runs.
+     */
+    @Component
+    static class CursorParam implements Converter<String, RunCursor> {
+
+        @Override
+        public RunCursor convert(String source) {
+            return RunCursor.decode(source);
+        }
     }
 }

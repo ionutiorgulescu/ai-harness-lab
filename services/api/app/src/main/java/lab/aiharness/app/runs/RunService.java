@@ -91,7 +91,7 @@ public class RunService {
      * Like {@link #submit(String)}, with the request's idempotency key: a key seen before returns
      * the run it started, instead of starting another (Stripe's {@code Idempotency-Key}).
      *
-     * @throws IdempotencyKeyReusedException if the key was used before for a different question
+     * @throws KeyReusedException if the key was used before for a different question
      */
     public Submitted submit(String question, @Nullable String idempotencyKey) {
         if (idempotencyKey == null) {
@@ -113,7 +113,7 @@ public class RunService {
     private Optional<Submitted> replay(IdempotencyKey key) {
         return store.findByIdempotencyKey(key.key()).map(earlier -> {
             if (!earlier.requestHash().equals(key.requestHash())) {
-                throw new IdempotencyKeyReusedException(key.key());
+                throw new KeyReusedException(key.key());
             }
             return new Submitted(store.find(earlier.id()).orElseThrow(), true);
         });
@@ -173,7 +173,7 @@ public class RunService {
      * dropped: its save finds the run changed and is refused.
      *
      * @return the cancelled run, or empty if there is no run with this id
-     * @throws RunFinishedException if the run had already finished
+     * @throws FinishedException if the run had already finished
      */
     public Optional<StoredRun> cancel(UUID id) {
         for (int tries = 1; ; tries++) {
@@ -183,7 +183,7 @@ public class RunService {
             }
             StoredRun run = found.get();
             if (run.status().isFinal()) {
-                throw new RunFinishedException(run);
+                throw new FinishedException(run);
             }
             try {
                 StoredRun cancelled = transaction.execute(tx -> {
@@ -194,7 +194,7 @@ public class RunService {
                 });
                 log.info("Run {} cancelled", id);
                 return Optional.of(cancelled);
-            } catch (StaleRunException e) {
+            } catch (RunStore.StaleException e) {
                 if (tries == CANCEL_TRIES) {
                     throw e;
                 }
@@ -207,7 +207,7 @@ public class RunService {
      * Takes a finished run off the runs list; its record stays (ADR 0019).
      *
      * @return the run as it was found, or empty if there is no run with this id
-     * @throws RunNotFinishedException if the run is still going
+     * @throws NotFinishedException if the run is still going
      */
     public Optional<StoredRun> hide(UUID id) {
         Optional<StoredRun> found = store.find(id);
@@ -215,7 +215,7 @@ public class RunService {
             return found;
         }
         if (!store.hide(id, clock.instant())) {
-            throw new RunNotFinishedException(found.get());
+            throw new NotFinishedException(found.get());
         }
         log.info("Run {} hidden from the list", id);
         return found;
@@ -250,7 +250,7 @@ public class RunService {
             });
             log.info("Run {}: call {} {}", id, approval.callId(), approve ? "approved" : "declined");
             return Optional.of(queued);
-        } catch (StaleRunException e) {
+        } catch (RunStore.StaleException e) {
             // Cancelled, or decided by someone else, in between.
             throw new NotAwaitingApprovalException(store.find(id).orElseThrow());
         }
@@ -278,7 +278,7 @@ public class RunService {
         try {
             // A call that waits for a person, or is refused, doesn't start: nothing to announce.
             run = loop.startsWorkNext(request, found.state()) ? announce(found, job, workerId) : found;
-        } catch (StaleRunException e) {
+        } catch (RunStore.StaleException e) {
             log.info("Run {} changed before its next piece started; the piece is skipped", found.id());
             return;
         }
@@ -320,7 +320,7 @@ public class RunService {
                         next.steps().size(),
                         next.usage().totalTokens());
             }
-        } catch (StaleRunException e) {
+        } catch (RunStore.StaleException e) {
             // Cancelled meanwhile, or another worker took the job after this one's lease ran out.
             log.info("Run {} changed while this piece ran; its result is dropped", run.id());
         } catch (RuntimeException e) {
@@ -333,7 +333,7 @@ public class RunService {
      * {@code tool.started}), so watchers see the work while it happens, not only after. The run
      * becomes {@code running}. Returns the run as saved: the piece's own save checks that version.
      *
-     * @throws StaleRunException if the run changed since it was read (cancelled, say)
+     * @throws RunStore.StaleException if the run changed since it was read (cancelled, say)
      */
     private StoredRun announce(StoredRun run, Job job, String workerId) {
         return store.save(
@@ -369,7 +369,7 @@ public class RunService {
                 store.save(run, RunStatus.FAILED, run.state(), clock.instant(), List.of(RunEvents.gaveUp(attempts)));
                 queue.remove(run.id());
             });
-        } catch (StaleRunException e) {
+        } catch (RunStore.StaleException e) {
             log.info("Run {} changed meanwhile; not marked failed", run.id());
         }
     }
@@ -438,6 +438,47 @@ public class RunService {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    /** An idempotency key sent again with a different request: it can't mean both. A 422. */
+    static class KeyReusedException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        KeyReusedException(String key) {
+            super("Idempotency key '" + key + "' was already used for a different question");
+        }
+    }
+
+    /** The run has already finished, so it can't be changed (cancelled, for one). A 409. */
+    static class FinishedException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        FinishedException(StoredRun run) {
+            super("Run " + run.id() + " has already finished: it is "
+                    + run.status().value());
+        }
+    }
+
+    /** The run is still going (queued, running or waiting for a person): it can't be hidden. A 409. */
+    static class NotFinishedException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        NotFinishedException(StoredRun run) {
+            super("Run " + run.id() + " is still " + run.status().value() + ": cancel it first");
+        }
+    }
+
+    /** A decision was sent for a run that isn't waiting for one. A 409. */
+    static class NotAwaitingApprovalException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        NotAwaitingApprovalException(StoredRun run) {
+            super("Run " + run.id() + " is " + run.status().value() + ", not waiting for an approval");
         }
     }
 }
