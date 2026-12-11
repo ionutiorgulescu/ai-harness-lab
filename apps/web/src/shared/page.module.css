@@ -21,11 +21,23 @@
   padding: 18px 20px;
 }
 
+/* The example questions: one chip each, wrapping; no bullets between them. */
 .examples {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.examples li {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(77, 226, 255, 0.04);
+  font-size: 13px;
+  color: var(--dim);
 }
 
 /* By the page's own width (the runs rail takes some), not the window's: see Console.module.css. */

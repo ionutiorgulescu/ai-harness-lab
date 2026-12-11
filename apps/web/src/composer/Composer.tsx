@@ -7,6 +7,9 @@ import { useThread } from '../app/thread';
 
 const MAX = 2000; // the contract's limit
 
+/** The question box's id: "+ new" puts the cursor in it. */
+export const QUESTION_ID = 'question';
+
 /**
  * The question box, fixed at the bottom. Enter asks, Shift+Enter adds a line. Each question gets
  * its own idempotency key, kept across the mutation's retry, so a retried POST can't start a
@@ -61,6 +64,7 @@ export function Composer() {
         </p>
       )}
       <textarea
+        id={QUESTION_ID}
         className={styles.input}
         rows={1}
         value={text}

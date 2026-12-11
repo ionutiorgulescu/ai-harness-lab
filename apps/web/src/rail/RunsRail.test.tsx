@@ -183,6 +183,24 @@ describe('RunsRail', () => {
 
     expect(await screen.findByText('No runs yet.')).toBeInTheDocument();
   });
+
+  it('+ new opens a new conversation with the cursor in the question box', async () => {
+    renderApp(`/runs/${RUN_ID}`);
+    const user = userEvent.setup();
+    const newRun = await screen.findByRole('link', { name: '+ new' });
+    expect(newRun).not.toHaveAttribute('aria-current');
+
+    await user.click(newRun);
+    expect(await screen.findByRole('heading', { name: 'Start a run' })).toBeInTheDocument();
+    expect(newRun).toHaveAttribute('aria-current', 'page'); // what is on screen now
+    expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveFocus();
+
+    // On `/` already: still does something, and stays there.
+    screen.getByRole('textbox', { name: 'Your question' }).blur();
+    await user.click(newRun);
+    expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Start a run' })).toBeInTheDocument();
+  });
 });
 
 describe('anyActive', () => {
