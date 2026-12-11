@@ -1,0 +1,14 @@
+// Short names for the contract's schemas (generated into schema.d.ts from contracts/api.openapi.yaml).
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
+
+export type Run = Schemas['Run'];
+export type RunPage = Schemas['RunPage'];
+export type RunSummary = Schemas['RunSummary'];
+export type RunStatus = Schemas['RunStatus'];
+export type Step = Schemas['Step'];
+export type ToolCall = Schemas['ToolCall'];
+export type Problem = Schemas['Problem'];
+export type RunEvent = Schemas['RunEvent'];
+export type RunEventType = RunEvent['type'];

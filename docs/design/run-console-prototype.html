@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Run console prototype</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        --bg: #05070c;
+        --panel: rgba(14, 20, 32, 0.62);
+        --line: rgba(120, 170, 255, 0.14);
+        --line2: rgba(120, 170, 255, 0.28);
+        --text: #dfe8ff;
+        --dim: #7d8bab;
+        --faint: #4a5673;
+        --cyan: #4de2ff;
+        --violet: #9b8cff;
+        --mint: #3dffb0;
+        --amber: #ffb547;
+        --red: #ff4d6a;
+        --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Inter',
+          'Segoe UI',
+          sans-serif;
+      }
+      body {
+        background:
+          radial-gradient(1200px 600px at 70% -10%, rgba(77, 226, 255, 0.1), transparent 60%),
+          radial-gradient(900px 500px at 0% 110%, rgba(155, 140, 255, 0.1), transparent 60%),
+          linear-gradient(rgba(120, 170, 255, 0.05) 1px, transparent 1px) 0 0/32px 32px,
+          linear-gradient(90deg, rgba(120, 170, 255, 0.05) 1px, transparent 1px) 0 0/32px 32px,
+          var(--bg);
+      }
+      .app {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        grid-template-rows: auto auto auto auto;
+        gap: 14px;
+        padding: 16px 16px 110px;
+        max-width: 1500px;
+        margin: 0 auto;
+      }
+      @media (max-width: 1000px) {
+        .app {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .feed {
+          grid-row: auto !important;
+          grid-column: auto !important;
+          max-height: 420px;
+        }
+        header {
+          grid-column: 1 !important;
+          flex-wrap: wrap;
+        }
+        .answer {
+          max-width: 100% !important;
+          margin-left: 0 !important;
+        }
+        .controls {
+          flex-wrap: wrap;
+        }
+      }
+      .panel {
+        position: relative;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        overflow: hidden;
+      }
+      .panel::before,
+      .panel::after {
+        content: '';
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid var(--cyan);
+        opacity: 0.55;
+        pointer-events: none;
+      }
+      .panel::before {
+        top: 8px;
+        left: 8px;
+        border-right: 0;
+        border-bottom: 0;
+        border-radius: 6px 0 0 0;
+      }
+      .panel::after {
+        bottom: 8px;
+        right: 8px;
+        border-left: 0;
+        border-top: 0;
+        border-radius: 0 0 6px 0;
+      }
+      .label {
+        font: 500 11px var(--mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      header {
+        grid-column: 1/3;
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        padding: 14px 20px;
+      }
+      .brand {
+        font: 600 13px var(--mono);
+        letter-spacing: 0.2em;
+        color: var(--cyan);
+      }
+      .brand b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .q {
+        flex: 1;
+        min-width: 0;
+        font-size: 15px;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .chip {
+        font: 600 11px var(--mono);
+        letter-spacing: 0.12em;
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--line2);
+        color: var(--dim);
+      }
+      .chip.running {
+        color: var(--cyan);
+        border-color: rgba(77, 226, 255, 0.5);
+        box-shadow: 0 0 18px rgba(77, 226, 255, 0.25);
+      }
+      .chip.answered {
+        color: var(--mint);
+        border-color: rgba(61, 255, 176, 0.5);
+        box-shadow: 0 0 18px rgba(61, 255, 176, 0.2);
+      }
+      .chip.down {
+        color: var(--red);
+        border-color: rgba(255, 77, 106, 0.6);
+        box-shadow: 0 0 18px rgba(255, 77, 106, 0.3);
+      }
+      .metrics {
+        display: flex;
+        gap: 22px;
+      }
+      .metric .v {
+        font: 600 18px var(--mono);
+        color: var(--text);
+      }
+      .metric .v small {
+        font-size: 11px;
+        color: var(--dim);
+        margin-left: 3px;
+      }
+      .map {
+        padding: 14px 16px 8px;
+      }
+      .map svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .feed {
+        grid-row: 2/5;
+        grid-column: 2;
+        display: flex;
+        flex-direction: column;
+        padding: 14px 0 0;
+        min-height: 0;
+        max-height: calc(100vh - 120px);
+      }
+      .feed .label {
+        padding: 0 18px 10px;
+      }
+      #events {
+        flex: 1;
+        overflow: auto;
+        padding: 0 12px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ev {
+        font: 12px/1.45 var(--mono);
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid var(--line);
+        animation: in 0.35s ease-out;
+      }
+      .ev .top {
+        display: flex;
+        justify-content: space-between;
+        color: var(--dim);
+      }
+      .ev .name {
+        color: var(--cyan);
+      }
+      .ev.model .name {
+        color: var(--violet);
+      }
+      .ev.ok .name {
+        color: var(--mint);
+      }
+      .ev.bad {
+        border-color: rgba(255, 77, 106, 0.4);
+      }
+      .ev.bad .name {
+        color: var(--red);
+      }
+      .ev .d {
+        color: var(--text);
+        opacity: 0.85;
+        margin-top: 2px;
+        word-break: break-word;
+      }
+      @keyframes in {
+        from {
+          opacity: 0;
+          transform: translateY(-6px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .timeline {
+        padding: 14px 18px 16px;
+      }
+      .lanes {
+        position: relative;
+        margin-top: 10px;
+      }
+      .lane {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        align-items: center;
+        height: 28px;
+      }
+      .lane .n {
+        font: 11px var(--mono);
+        color: var(--dim);
+      }
+      .track {
+        position: relative;
+        height: 16px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .span {
+        position: absolute;
+        top: 0;
+        height: 16px;
+        border-radius: 4px;
+        transition: width 0.1s linear;
+      }
+      .span.model {
+        background: linear-gradient(90deg, rgba(155, 140, 255, 0.35), rgba(155, 140, 255, 0.85));
+        box-shadow: 0 0 14px rgba(155, 140, 255, 0.45);
+      }
+      .span.tool {
+        background: var(--mint);
+        box-shadow: 0 0 14px rgba(61, 255, 176, 0.5);
+        min-width: 4px;
+      }
+      .span.save {
+        background: var(--cyan);
+        width: 3px !important;
+        box-shadow: 0 0 10px var(--cyan);
+      }
+      .span.dead {
+        background: repeating-linear-gradient(
+          135deg,
+          rgba(255, 77, 106, 0.5) 0 6px,
+          rgba(255, 77, 106, 0.15) 6px 12px
+        );
+      }
+      .cursor {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 1px;
+        background: var(--cyan);
+        box-shadow: 0 0 10px var(--cyan);
+        left: 110px;
+      }
+      .axis {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        font: 10px var(--mono);
+        color: var(--faint);
+      }
+      .axis div:last-child {
+        display: flex;
+        justify-content: space-between;
+      }
+      .controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      button {
+        white-space: nowrap;
+        font: 600 12px var(--mono);
+        letter-spacing: 0.08em;
+        color: var(--text);
+        background: rgba(77, 226, 255, 0.08);
+        border: 1px solid rgba(77, 226, 255, 0.35);
+        border-radius: 8px;
+        padding: 8px 14px;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+      button:hover {
+        background: rgba(77, 226, 255, 0.16);
+        box-shadow: 0 0 16px rgba(77, 226, 255, 0.25);
+      }
+      button.kill {
+        background: rgba(255, 77, 106, 0.08);
+        border-color: rgba(255, 77, 106, 0.4);
+      }
+      button.kill:hover {
+        background: rgba(255, 77, 106, 0.16);
+        box-shadow: 0 0 16px rgba(255, 77, 106, 0.3);
+      }
+      .chat {
+        padding: 14px 18px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .msg {
+        max-width: 78%;
+        padding: 10px 14px;
+        border-radius: 12px;
+        font-size: 14px;
+        animation: in 0.35s ease-out;
+      }
+      .msg.you {
+        align-self: flex-end;
+        background: rgba(77, 226, 255, 0.1);
+        border: 1px solid rgba(77, 226, 255, 0.3);
+      }
+      .msg.agent {
+        align-self: flex-start;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--line);
+      }
+      .msg.agent b {
+        color: var(--mint);
+        font-family: var(--mono);
+        font-weight: 600;
+      }
+      .msg .who {
+        font: 600 10px var(--mono);
+        letter-spacing: 0.14em;
+        color: var(--dim);
+        margin-bottom: 4px;
+      }
+      .typing span {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-right: 4px;
+        border-radius: 50%;
+        background: var(--violet);
+        animation: blink 1s infinite;
+      }
+      .typing span:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .typing span:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      @keyframes blink {
+        0%,
+        100% {
+          opacity: 0.2;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .composer {
+        position: fixed;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        width: min(900px, calc(100% - 32px));
+        display: flex;
+        gap: 10px;
+        align-items: flex-end;
+        padding: 12px;
+        border-radius: 16px;
+        z-index: 5;
+        border-color: rgba(77, 226, 255, 0.35);
+        box-shadow: 0 0 40px rgba(77, 226, 255, 0.12);
+      }
+      .composer textarea {
+        flex: 1;
+        resize: none;
+        background: transparent;
+        border: 0;
+        outline: 0;
+        color: var(--text);
+        font: 15px/1.5 inherit;
+        font-family: inherit;
+        padding: 8px 10px;
+        max-height: 120px;
+      }
+      .composer .hint {
+        font: 11px var(--mono);
+        color: var(--faint);
+        padding: 0 4px 10px;
+      }
+      .composer .err {
+        position: absolute;
+        top: -22px;
+        left: 16px;
+        font: 12px var(--mono);
+        color: var(--red);
+      }
+      /* svg */
+      .node rect.card {
+        fill: rgba(16, 24, 40, 0.85);
+        stroke: rgba(120, 170, 255, 0.25);
+        stroke-width: 1;
+        transition: stroke 0.25s;
+      }
+      .node.on rect.card {
+        stroke: var(--cyan);
+      }
+      .node.dead rect.card {
+        stroke: var(--red);
+        stroke-dasharray: 5 4;
+      }
+      .node .ring {
+        fill: none;
+        stroke: var(--cyan);
+        stroke-width: 1.5;
+        opacity: 0;
+      }
+      .node.on .ring {
+        animation: ring 1.6s ease-out infinite;
+      }
+      .node.thinking .ring {
+        stroke: var(--violet);
+        animation: ring 1.1s ease-out infinite;
+      }
+      @keyframes ring {
+        0% {
+          opacity: 0.7;
+          transform: scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.18);
+        }
+      }
+      .node text.t {
+        fill: var(--text);
+        font:
+          600 14px -apple-system,
+          Inter,
+          sans-serif;
+      }
+      .node text.s {
+        fill: var(--dim);
+        font: 11px var(--mono);
+      }
+      .node.dead text.s {
+        fill: var(--red);
+      }
+      .wire {
+        fill: none;
+        stroke: rgba(120, 170, 255, 0.16);
+        stroke-width: 1.5;
+      }
+      .flow {
+        fill: none;
+        stroke: rgba(120, 170, 255, 0.22);
+        stroke-width: 1.5;
+        stroke-dasharray: 2 10;
+        animation: flow 1.2s linear infinite;
+      }
+      @keyframes flow {
+        to {
+          stroke-dashoffset: -24;
+        }
+      }
+      .ghost {
+        font: 10px var(--mono);
+        fill: var(--faint);
+        letter-spacing: 0.1em;
+      }
+      .meter {
+        fill: var(--violet);
+        opacity: 0.85;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="panel">
+        <div class="brand">HARNESS<b>//</b>RUN</div>
+        <div class="q">What was KO's maximum drawdown in 2022, and how volatile was it?</div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="label">Steps</div>
+            <div class="v" id="m-steps">0</div>
+          </div>
+          <div class="metric">
+            <div class="label">Tokens</div>
+            <div class="v" id="m-tokens">0</div>
+          </div>
+          <div class="metric">
+            <div class="label">Active</div>
+            <div class="v" id="m-active">0.0<small>s</small></div>
+          </div>
+        </div>
+        <div class="chip" id="status">IDLE</div>
+      </header>
+
+      <section class="panel map">
+        <div class="label">System map · live</div>
+        <svg viewBox="0 0 900 430" id="svg">
+          <defs>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="4" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="10" />
+            </filter>
+          </defs>
+          <g id="wires"></g>
+          <g id="packets" filter="url(#glow)"></g>
+          <g id="nodes"></g>
+        </svg>
+      </section>
+
+      <section class="panel chat" id="chat">
+        <div class="label">Conversation</div>
+      </section>
+
+      <aside class="panel feed">
+        <div class="label">Event stream · SSE</div>
+        <div id="events"></div>
+      </aside>
+
+      <section class="panel timeline">
+        <div class="controls">
+          <div class="label">Timeline</div>
+          <button id="play">▶ REPLAY RUN</button>
+          <button id="crash" class="kill">⚡ REPLAY WITH KILL -9</button>
+        </div>
+        <div class="lanes" id="lanes">
+          <div class="lane">
+            <div class="n">model · qwen3:8b</div>
+            <div class="track" id="t-model"></div>
+          </div>
+          <div class="lane">
+            <div class="n">tools</div>
+            <div class="track" id="t-tool"></div>
+          </div>
+          <div class="lane">
+            <div class="n">saves · postgres</div>
+            <div class="track" id="t-save"></div>
+          </div>
+          <div class="lane">
+            <div class="n">java process</div>
+            <div class="track" id="t-proc"></div>
+          </div>
+          <div class="cursor" id="cursor"></div>
+        </div>
+        <div class="axis">
+          <div></div>
+          <div id="axis"></div>
+        </div>
+      </section>
+    </div>
+
+    <form class="panel composer" id="composer">
+      <span class="err" id="err"></span>
+      <textarea
+        id="ask"
+        rows="1"
+        placeholder="Ask about a US stock: KO's max drawdown in 2022?"
+      ></textarea>
+      <span class="hint">⏎ ask · ⇧⏎ new line</span>
+      <button type="submit">ASK ▸</button>
+    </form>
+
+    <script>
+      const NS = 'http://www.w3.org/2000/svg';
+      const $ = (id) => document.getElementById(id);
+      const C = {
+        cyan: '#4de2ff',
+        violet: '#9b8cff',
+        mint: '#3dffb0',
+        red: '#ff4d6a',
+        amber: '#ffb547',
+      };
+
+      // ---- the map ----
+      const N = {
+        ui: { x: 30, y: 150, w: 150, h: 70, t: 'Browser', s: 'react · EventSource' },
+        api: { x: 270, y: 150, w: 170, h: 70, t: 'Java API', s: 'worker pid 97327' },
+        gw: { x: 530, y: 60, w: 150, h: 70, t: 'Gateway', s: 'python · fastapi' },
+        llm: { x: 735, y: 60, w: 140, h: 70, t: 'Ollama', s: 'qwen3:8b' },
+        db: { x: 270, y: 320, w: 170, h: 70, t: 'Postgres', s: 'runs · jobs · events' },
+        sb: { x: 530, y: 250, w: 150, h: 70, t: 'Sandbox', s: 'docker · run_python' },
+      };
+      const mid = (n, side) => {
+        const a = N[n];
+        return {
+          l: [a.x, a.y + a.h / 2],
+          r: [a.x + a.w, a.y + a.h / 2],
+          t: [a.x + a.w / 2, a.y],
+          b: [a.x + a.w / 2, a.y + a.h],
+        }[side];
+      };
+      function curve(p, q) {
+        const dx = (q[0] - p[0]) * 0.5,
+          dy = (q[1] - p[1]) * 0.5;
+        const horizontal = Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1]);
+        return horizontal
+          ? `M${p} C${p[0] + dx},${p[1]} ${q[0] - dx},${q[1]} ${q}`
+          : `M${p} C${p[0]},${p[1] + dy} ${q[0]},${q[1] - dy} ${q}`;
+      }
+      const E = {
+        ui_api: curve(mid('ui', 'r'), mid('api', 'l')),
+        api_gw: curve(mid('api', 'r'), mid('gw', 'l')),
+        gw_llm: curve(mid('gw', 'r'), mid('llm', 'l')),
+        api_db: curve(mid('api', 'b'), mid('db', 't')),
+        api_sb: curve([N.api.x + N.api.w, N.api.y + 52], mid('sb', 'l')),
+      };
+      for (const [id, d] of Object.entries(E)) {
+        const w = document.createElementNS(NS, 'path');
+        w.setAttribute('d', d);
+        w.setAttribute('class', 'wire');
+        w.id = 'w-' + id;
+        $('wires').appendChild(w);
+        const f = document.createElementNS(NS, 'path');
+        f.setAttribute('d', d);
+        f.setAttribute('class', 'flow');
+        $('wires').appendChild(f);
+      }
+      const ghost = (x, y, text) => {
+        const g = document.createElementNS(NS, 'text');
+        g.setAttribute('x', x);
+        g.setAttribute('y', y);
+        g.setAttribute('class', 'ghost');
+        g.textContent = text;
+        $('wires').appendChild(g);
+      };
+      ghost(186, 176, 'HTTP · SSE');
+      ghost(452, 92, 'HTTP');
+      ghost(690, 82, 'HTTP');
+      ghost(362, 268, 'JDBC');
+      ghost(462, 250, 'DOCKER');
+      for (const [id, n] of Object.entries(N)) {
+        const g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'node');
+        g.id = 'n-' + id;
+        g.innerHTML = `
+    <rect class="ring" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" style="transform-origin:${n.x + n.w / 2}px ${n.y + n.h / 2}px"/>
+    <rect class="card" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12"/>
+    <text class="t" x="${n.x + 16}" y="${n.y + 30}">${n.t}</text>
+    <text class="s" x="${n.x + 16}" y="${n.y + 50}" id="s-${id}">${n.s}</text>`;
+        $('nodes').appendChild(g);
+      }
+      // token meter under Ollama
+      const meter = document.createElementNS(NS, 'rect');
+      meter.setAttribute('x', N.llm.x + 16);
+      meter.setAttribute('y', N.llm.y + N.llm.h - 10);
+      meter.setAttribute('height', 3);
+      meter.setAttribute('rx', 1.5);
+      meter.setAttribute('width', 0);
+      meter.setAttribute('class', 'meter');
+      $('nodes').appendChild(meter);
+
+      // ---- engine ----
+      let token = 0,
+        t0 = 0,
+        total = 9,
+        clock = null;
+      const SPEED = 1; // real seconds per run second
+      const node = (id, cls, on) => $('n-' + id).classList.toggle(cls, on);
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms / SPEED));
+      const now = () => ((performance.now() - t0) / 1000) * SPEED;
+
+      function packet(edge, color, back = false, ms = 700) {
+        return new Promise((done) => {
+          const my = token,
+            path = $('w-' + edge),
+            L = path.getTotalLength();
+          const trail = document.createElementNS(NS, 'path');
+          trail.setAttribute('d', path.getAttribute('d'));
+          trail.setAttribute('fill', 'none');
+          trail.setAttribute('stroke', color);
+          trail.setAttribute('stroke-width', 3);
+          trail.setAttribute('stroke-linecap', 'round');
+          trail.setAttribute('stroke-dasharray', `46 ${L + 46}`);
+          const head = document.createElementNS(NS, 'circle');
+          head.setAttribute('r', 4.5);
+          head.setAttribute('fill', '#fff');
+          const halo = document.createElementNS(NS, 'circle');
+          halo.setAttribute('r', 11);
+          halo.setAttribute('fill', color);
+          halo.setAttribute('opacity', 0.35);
+          $('packets').append(trail, halo, head);
+          const start = performance.now();
+          (function step(t) {
+            if (my !== token) {
+              trail.remove();
+              head.remove();
+              halo.remove();
+              return done();
+            }
+            const k = Math.min(1, (t - start) / (ms / SPEED)),
+              e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+            const pos = back ? 1 - e : e,
+              p = path.getPointAtLength(pos * L);
+            head.setAttribute('cx', p.x);
+            head.setAttribute('cy', p.y);
+            halo.setAttribute('cx', p.x);
+            halo.setAttribute('cy', p.y);
+            // a 46px glowing tail behind the head: ahead of it going forward, behind it coming back
+            trail.setAttribute('stroke-dashoffset', back ? -pos * L : 46 - pos * L);
+            if (k < 1) requestAnimationFrame(step);
+            else {
+              trail.remove();
+              head.remove();
+              halo.remove();
+              done();
+            }
+          })(start);
+        });
+      }
+
+      function feed(name, detail, kind = '', id = '') {
+        const d = document.createElement('div');
+        d.className = 'ev ' + kind;
+        const top = document.createElement('div');
+        top.className = 'top';
+        const a = document.createElement('span');
+        a.className = 'name';
+        a.textContent = name;
+        const b = document.createElement('span');
+        b.textContent = (id ? 'id ' + id + ' · ' : '') + now().toFixed(1) + 's';
+        top.append(a, b);
+        d.append(top);
+        if (detail) {
+          const x = document.createElement('div');
+          x.className = 'd';
+          x.textContent = detail;
+          d.append(x);
+        }
+        $('events').prepend(d);
+      }
+
+      const pct = (s) => (s / total) * 100 + '%';
+      function span(lane, cls, from, to) {
+        const el = document.createElement('div');
+        el.className = 'span ' + cls;
+        el.style.left = pct(from);
+        el.style.width = to == null ? '0' : `calc(${pct(to - from)})`;
+        $('t-' + lane).appendChild(el);
+        return el;
+      }
+      function grow(el, from) {
+        const my = token;
+        (function g() {
+          if (my !== token || el.dataset.done) return;
+          el.style.width = pct(Math.max(0.02, Math.min(now(), total) - from));
+          requestAnimationFrame(g);
+        })();
+      }
+      function end(el) {
+        el.dataset.done = 1;
+      }
+
+      function metrics(steps, tokens) {
+        $('m-steps').textContent = steps;
+        $('m-tokens').textContent = tokens.toLocaleString();
+      }
+      function status(text, cls) {
+        $('status').textContent = text;
+        $('status').className = 'chip ' + cls;
+      }
+
+      function reset(crash) {
+        document.querySelectorAll('.typing').forEach((t) => t.closest('.msg').remove());
+        token++;
+        t0 = performance.now();
+        total = crash ? 20 : 11;
+        for (const id of ['packets', 'events', 't-model', 't-tool', 't-save', 't-proc'])
+          $(id).innerHTML = '';
+        for (const id of Object.keys(N)) {
+          node(id, 'on', false);
+          node(id, 'dead', false);
+          node(id, 'thinking', false);
+        }
+        $('s-api').textContent = 'worker pid 97327';
+        metrics(0, 0);
+        meter.setAttribute('width', 0);
+        $('axis').innerHTML = '';
+        for (let s = 0; s <= total; s += total > 10 ? 3 : 1) {
+          const x = document.createElement('span');
+          x.textContent = s + 's';
+          $('axis').appendChild(x);
+        }
+        const my = token,
+          lanes = $('lanes');
+        clearInterval(clock);
+        clock = setInterval(() => {
+          if (my !== token) return;
+          const s = Math.min(now(), total);
+          $('m-active').innerHTML = s.toFixed(1) + '<small>s</small>';
+          const w = lanes.clientWidth - 110;
+          $('cursor').style.left = 110 + (s / total) * w + 'px';
+        }, 50);
+      }
+
+      async function save(my, eventName, detail, id, kind) {
+        span('save', 'save', now());
+        await packet('api_db', C.cyan, false, 420);
+        if (my !== token) return false;
+        await packet('ui_api', C.cyan, true, 520);
+        if (my !== token) return false;
+        feed(eventName, detail, kind, id);
+        return true;
+      }
+
+      async function modelCall(my, thinkSec, tokens, reply) {
+        node('api', 'on', true);
+        await packet('api_gw', C.violet);
+        if (my !== token) return false;
+        await packet('gw_llm', C.violet, false, 500);
+        if (my !== token) return false;
+        const s = span('model', 'model', now() - 0.4);
+        grow(s, now() - 0.4);
+        node('llm', 'thinking', true);
+        node('llm', 'on', true);
+        const start = performance.now();
+        await new Promise((r) => {
+          (function m() {
+            if (my !== token) return r();
+            const k = Math.min(1, (performance.now() - start) / ((thinkSec * 1000) / SPEED));
+            meter.setAttribute('width', k * (N.llm.w - 32));
+            k < 1 ? requestAnimationFrame(m) : r();
+          })();
+        });
+        if (my !== token) return false;
+        node('llm', 'thinking', false);
+        node('llm', 'on', false);
+        await packet('gw_llm', C.violet, true, 500);
+        if (my !== token) return false;
+        await packet('api_gw', C.violet, true);
+        end(s);
+        meter.setAttribute('width', 0);
+        return my === token;
+      }
+
+      function addMsg(who, label, html) {
+        const m = document.createElement('div');
+        m.className = 'msg ' + who;
+        const w = document.createElement('div');
+        w.className = 'who';
+        w.textContent = label;
+        const b = document.createElement('div');
+        if (who === 'you') b.textContent = html;
+        else b.innerHTML = html; // agent html is our own fixed text here
+        m.append(w, b);
+        $('chat').appendChild(m);
+        return m;
+      }
+      async function run(crash, question) {
+        reset(crash);
+        const my = token;
+        const q = question || document.querySelector('.q').textContent;
+        document.querySelector('.q').textContent = q;
+        addMsg('you', 'YOU', q);
+        addMsg(
+          'agent',
+          'AGENT · RUNNING',
+          '<span class="typing"><span></span><span></span><span></span></span>',
+        );
+        const proc = span('proc', 'tool', 0);
+        proc.style.background = 'rgba(77,226,255,.35)';
+        proc.style.boxShadow = 'none';
+        grow(proc, 0);
+        status('QUEUED', '');
+        node('ui', 'on', true);
+        await packet('ui_api', C.cyan);
+        if (my !== token) return;
+        node('api', 'on', true);
+        feed(
+          'POST /runs → 202',
+          'Idempotency-Key: demo-ko-2022 · Location: /runs/58eca6cf…',
+          '',
+          '',
+        );
+        if (!(await save(my, 'run.created', 'prompt research-agent@v3 · 9 tools', '1'))) return;
+        status('RUNNING', 'running');
+        await packet('api_db', C.cyan, true, 420);
+        if (my !== token) return;
+        feed('job claimed', 'SKIP LOCKED · lease 15s · heartbeat 5s', '', '');
+
+        if (!(await modelCall(my, 2.6, 1603, ''))) return;
+        metrics(1, 1603);
+        if (
+          !(await save(
+            my,
+            'model.replied',
+            'step 1 · TOOL_CALLS · get_risk_stats · 1551 + 52 tokens · 5143 ms',
+            '2',
+            'model',
+          ))
+        )
+          return;
+
+        node('db', 'on', true);
+        const ts = span('tool', 'tool', now());
+        await packet('api_db', C.mint, false, 380);
+        if (my !== token) return;
+        await packet('api_db', C.mint, true, 380);
+        end(ts);
+        ts.style.width = pct(0.15);
+        node('db', 'on', false);
+        if (
+          !(await save(
+            my,
+            'tool.finished',
+            'get_risk_stats {symbol: KO, 2022} · SUCCEEDED · 11 ms',
+            '3',
+            'ok',
+          ))
+        )
+          return;
+
+        if (crash) {
+          await packet('api_gw', C.violet, false, 600);
+          if (my !== token) return;
+          end(proc);
+          node('api', 'on', false);
+          node('api', 'dead', true);
+          $('s-api').textContent = 'SIGKILL · exit 137';
+          status('API DOWN', 'down');
+          feed('connection lost', 'kill -9 during model call 2 · nothing saved for it', 'bad');
+          const gap = span('proc', 'dead', now());
+          grow(gap, now());
+          for (let s = 15; s > 0; s--) {
+            if (my !== token) return;
+            $('s-api').textContent = 'lease expires in ' + s + 's';
+            await sleep(330);
+          }
+          if (my !== token) return;
+          end(gap);
+          node('api', 'dead', false);
+          node('api', 'on', true);
+          $('s-api').textContent = 'worker pid 97404';
+          const p2 = span('proc', 'tool', now());
+          p2.style.background = 'rgba(61,255,176,.35)';
+          p2.style.boxShadow = 'none';
+          grow(p2, now());
+          status('RUNNING', 'running');
+          feed('reconnected', 'EventSource → Last-Event-ID: 3 · new process', '', '');
+          await packet('api_db', C.cyan, true, 420);
+          if (my !== token) return;
+          feed('job claimed', 'attempt 2 · first reply and tool result kept', '', '');
+        }
+
+        if (!(await modelCall(my, 1.6, 1904, ''))) return;
+        metrics(2, 3507);
+        if (
+          !(await save(
+            my,
+            'model.replied',
+            'step 2 · STOP · 1805 + 99 tokens · 2717 ms',
+            '4',
+            'model',
+          ))
+        )
+          return;
+        if (
+          !(await save(
+            my,
+            'run.finished',
+            'answered · 2 steps · 3507 tokens · active 7.8 s',
+            '5',
+            'ok',
+          ))
+        )
+          return;
+        status('ANSWERED', 'answered');
+        node('api', 'on', false);
+        node('ui', 'on', false);
+        const t = document.querySelector('.typing');
+        if (t) t.parentElement.remove();
+        addMsg(
+          'agent',
+          'AGENT · 2 STEPS',
+          'KO in 2022: max drawdown <b>−16.66%</b> (Apr 21 → Oct 10), annualised volatility <b>19.68%</b>. Source: get_risk_stats on daily closes.',
+        );
+        [...$('t-proc').children].forEach(end);
+      }
+
+      $('composer').onsubmit = (e) => {
+        e.preventDefault();
+        const v = $('ask').value.trim();
+        if (!v) {
+          $('err').textContent = 'Type a question first';
+          return;
+        }
+        $('err').textContent = '';
+        $('ask').value = '';
+        run(false, v);
+      };
+      $('ask').oninput = () => {
+        $('err').textContent = '';
+      };
+      $('ask').onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          $('composer').requestSubmit();
+        }
+      };
+      $('play').onclick = () => run(false);
+      $('crash').onclick = () => run(true);
+      setTimeout(() => run(false), 400);
+    </script>
+  </body>
+</html>

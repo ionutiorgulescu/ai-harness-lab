@@ -100,7 +100,26 @@ class RestartTest {
         List<String> allEvents = new ArrayList<>(events(seenBefore));
         allEvents.addAll(events(seenAfter));
         assertThat(allEvents) // one model.replied before the kill: that reply wasn't asked for again
-                .containsExactly("run.created", "model.replied", "tool.finished", "model.replied", "run.finished");
+                .containsExactly(
+                        "run.created",
+                        "model.started",
+                        "model.replied",
+                        "tool.started", // the first process starts the trade and is killed
+                        "tool.started", // the second one takes it over
+                        "tool.finished",
+                        "model.started",
+                        "model.replied",
+                        "run.finished");
+        // Each announcement says who did it: another process, on the second try.
+        List<JsonNode> toolStarted = new ArrayList<>();
+        get(secondPort, "/runs/" + id + "/events").forEach(event -> {
+            if (event.get("type").asString().equals("tool.started")) {
+                toolStarted.add(event.get("data"));
+            }
+        });
+        assertThat(toolStarted).extracting(data -> data.get("attempt").asInt()).containsExactly(1, 2);
+        assertThat(toolStarted.get(0).get("worker").asString())
+                .isNotEqualTo(toolStarted.get(1).get("worker").asString());
 
         JsonNode run = get(secondPort, "/runs/" + id);
         assertThat(run.get("status").asString()).isEqualTo("answered");

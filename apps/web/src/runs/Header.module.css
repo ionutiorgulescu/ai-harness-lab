@@ -1,0 +1,40 @@
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 14px 20px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  font: 600 13px var(--mono);
+  letter-spacing: 0.2em;
+  color: var(--cyan);
+  text-decoration: none;
+}
+
+.brand b {
+  color: var(--text);
+}
+
+.question {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+  font: 400 15px var(--sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metrics {
+  display: flex;
+  gap: 22px;
+  margin: 0;
+}
+
+.metrics dd {
+  margin: 0;
+  font: 600 18px var(--mono);
+}

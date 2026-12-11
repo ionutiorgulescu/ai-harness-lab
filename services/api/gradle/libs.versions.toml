@@ -37,6 +37,7 @@ spring-boot-starter-validation = { module = "org.springframework.boot:spring-boo
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-web = { module = "org.springframework:spring-web" } # RestClient, for the generated client
 jackson-databind = { module = "tools.jackson.core:jackson-databind" } # Jackson 3
+jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml" } # reads the OpenAPI contract in tests
 jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api" }
 spring-boot-starter-jdbc = { module = "org.springframework.boot:spring-boot-starter-jdbc" } # JdbcClient + HikariCP pool
 spring-boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }

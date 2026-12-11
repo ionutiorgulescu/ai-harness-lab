@@ -7,8 +7,14 @@ export default defineConfig({
     passWithNoTests: true,
     coverage: {
       provider: 'v8',
-      include: ['packages/*/src/**/*.ts'],
-      exclude: ['**/*.test.ts', '**/index.ts'],
+      include: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.{ts,tsx}'],
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        '**/index.ts',
+        '**/*.d.ts',
+        '**/main.tsx',
+        '**/test-setup.ts',
+      ],
       reporter: ['text', 'html', 'lcov'],
     },
   },

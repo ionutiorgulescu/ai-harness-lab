@@ -58,7 +58,8 @@ class RunWorkerTest {
             assertThat(run.status()).isEqualTo(RunStatus.ANSWERED);
             assertThat(run.state().steps()).hasSize(2);
             assertThat(run.state().steps().getFirst().toolExecutions()).hasSize(1);
-            assertThat(run.version()).isEqualTo(3); // three pieces, three saves: none refused, none twice
+            // Three pieces, each announced then saved: six saves, none refused, none twice.
+            assertThat(run.version()).isEqualTo(6);
         }
         assertThat(model.calls).hasValue(20); // two model calls per run, none repeated
         assertThat(jdbc.sql("select count(*) from run_jobs")

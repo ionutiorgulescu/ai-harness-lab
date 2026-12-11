@@ -1,0 +1,60 @@
+.composer {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(900px, calc(100% - 32px));
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 12px;
+  border-radius: 16px;
+  z-index: 5;
+  background: var(--panel);
+  border: 1px solid rgba(77, 226, 255, 0.35);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 40px rgba(77, 226, 255, 0.12);
+}
+
+.input {
+  flex: 1;
+  resize: none;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: 10px; /* the focus ring follows it, inside the box's own rounded corners */
+  field-sizing: content;
+  max-height: 160px;
+}
+
+.hint {
+  font: 11px var(--mono);
+  color: var(--faint);
+  padding: 0 4px 10px;
+  white-space: nowrap;
+}
+
+.ask {
+  composes: button from '../ui/ui.module.css';
+}
+
+.error {
+  position: absolute;
+  top: -26px;
+  left: 16px;
+  margin: 0;
+  font: 12px var(--mono);
+  color: var(--red);
+}
+
+/* On a phone the box needs the width; Enter still asks. */
+@media (max-width: 600px) {
+  .hint {
+    display: none;
+  }
+}

@@ -274,6 +274,17 @@ CI, Docker Compose (Postgres, Redis, LocalStack), validated config, yahoo-financ
 
 - React + Vite: ask a question, runs list, live timeline, approval card, report with chart, paper portfolio.
 - _Done when:_ the whole flow works from the browser.
+- _Progress:_ 4.3.1 done: the console (`apps/web`, ADR 0016). Ask a question, watch the run's
+  events live over SSE with a timeline of model calls, tool calls and saves, read the answer,
+  cancel. The Java API now has its own contract (`contracts/api.openapi.yaml`), checked on both
+  sides. 4.3.2 done: the live system map. The worker saves a `model.started` / `tool.started`
+  event (which process, which try) before each piece, so the map shows packets moving between
+  browser, Java, gateway, Ollama, Postgres and sandbox as they happen, and a `kill -9` shows as
+  another process taking the run over. Timeline bars run from start to result; finished runs
+  can be replayed at 4×. 4.3.3 done: the runs list. `GET /runs` pages newest first with a
+  cursor (keyset on `created_at, id`), and the console has a Runs rail on every page that
+  refreshes itself while a run is going. Next: the approval card, the report with a chart and
+  the paper portfolio.
 
 ### ✂️ Cut line — stopping here gives a complete harness in ~4 weeks
 

@@ -15,7 +15,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * A run's events as Server-Sent Events, as they are saved: NestJS's {@code @Sse()} returning an
- * Observable. Each event's {@code id} is its sequence number, so a client that reconnects with
+ * Observable. Each message's data is the whole event, as in {@code GET /runs/{id}/events}; its
+ * {@code id} is the event's sequence number, so a client that reconnects with
  * {@code Last-Event-ID} gets exactly the events it missed, even from another instance after a
  * restart. The stream reads the {@code run_events} table (every 250 ms while the run is quiet),
  * not memory, so it sees what any worker in any process saved. It closes after the run's last
@@ -73,7 +74,7 @@ class RunEventStream {
                 emitter.send(SseEmitter.event()
                         .id(Integer.toString(event.seq()))
                         .name(event.type())
-                        .data(RunStore.text(event.data()), MediaType.APPLICATION_JSON));
+                        .data(RunEventView.of(event), MediaType.APPLICATION_JSON));
                 last = event.seq();
                 if (LAST_EVENTS.contains(event.type())) {
                     emitter.complete();

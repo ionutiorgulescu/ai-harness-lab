@@ -1,0 +1,20 @@
+.console {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: start;
+  max-width: 1800px;
+  margin: 0 auto;
+  padding-left: 16px;
+}
+
+.page {
+  min-width: 0;
+  container: console-page / inline-size; /* the pages lay out by the width they get */
+}
+
+@media (max-width: 1000px) {
+  .console {
+    display: block;
+    padding-left: 0;
+  }
+}

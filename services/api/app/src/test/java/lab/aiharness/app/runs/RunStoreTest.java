@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -214,5 +216,53 @@ class RunStoreTest {
     @Test
     void an_unknown_run_is_empty() {
         assertThat(store.find(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void the_runs_list_pages_newest_first_without_repeating_or_skipping_runs_created_together() {
+        // Long ago, so they don't top other tests' lists; the cursor below shows only these runs.
+        Instant together = Instant.parse("2000-01-01T00:00:00.000001Z");
+        Instant before = together.minusSeconds(1);
+        List<StoredRun> runs = List.of(at(together), at(together), at(together), at(before), at(before));
+        List<UUID> newestFirst = runs.stream()
+                .sorted(Comparator.comparing(StoredRun::createdAt)
+                        // Postgres orders uuids byte by byte, like their text; Java's compareTo doesn't.
+                        .thenComparing(run -> run.id().toString())
+                        .reversed())
+                .map(StoredRun::id)
+                .toList();
+
+        // Pages of two: the first page boundary falls between runs created at the same instant.
+        List<UUID> seen = new ArrayList<>();
+        RunCursor cursor = new RunCursor(together.plusSeconds(1), UUID.randomUUID());
+        for (int page = 0; page < 3; page++) {
+            List<StoredRun> found = store.page(2, cursor);
+            found.forEach(run -> seen.add(run.id()));
+            cursor = new RunCursor(found.getLast().createdAt(), found.getLast().id());
+        }
+
+        assertThat(seen.subList(0, 5)).containsExactlyElementsOf(newestFirst);
+        assertThat(seen).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void a_cursor_survives_its_text_form_and_refuses_text_it_did_not_make() {
+        RunCursor cursor = new RunCursor(NOW, UUID.randomUUID());
+
+        assertThat(RunCursor.decode(cursor.encoded())).isEqualTo(cursor);
+        assertThatThrownBy(() -> RunCursor.decode("not a cursor")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> RunCursor.decode("bm9wZQ")).isInstanceOf(IllegalArgumentException.class); // "nope"
+    }
+
+    private StoredRun at(Instant createdAt) {
+        return store.create(
+                UUID.randomUUID(),
+                "Which tickers are there?",
+                "research-agent@v3",
+                RunStatus.QUEUED,
+                midway(),
+                createdAt,
+                List.of(),
+                null);
     }
 }

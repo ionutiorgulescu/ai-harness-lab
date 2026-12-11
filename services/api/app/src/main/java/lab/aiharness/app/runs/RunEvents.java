@@ -6,6 +6,7 @@ import java.util.List;
 import lab.aiharness.app.runs.RunStore.NewEvent;
 import lab.aiharness.core.gateway.ModelReply;
 import lab.aiharness.core.json.JsonObject;
+import lab.aiharness.core.loop.NextPiece;
 import lab.aiharness.core.loop.RunResult.Answered;
 import lab.aiharness.core.loop.RunResult.Stopped;
 import lab.aiharness.core.loop.RunState;
@@ -28,6 +29,34 @@ final class RunEvents {
                         .put("promptId", promptId)
                         .put("tools", tools)
                         .build());
+    }
+
+    /**
+     * The piece a worker is about to do: a model call ({@code model.started}) or a tool call
+     * ({@code tool.started}). {@code worker} says which process ({@code <pid>-<random>}), and an
+     * {@code attempt} above 1 that an earlier try died or failed.
+     */
+    static NewEvent started(NextPiece piece, String worker, int attempt) {
+        return switch (piece) {
+            case NextPiece.ModelCall model ->
+                new NewEvent(
+                        "model.started",
+                        JsonObject.builder()
+                                .put("step", model.step())
+                                .put("worker", worker)
+                                .put("attempt", attempt)
+                                .build());
+            case NextPiece.ToolCall tool ->
+                new NewEvent(
+                        "tool.started",
+                        JsonObject.builder()
+                                .put("step", tool.step())
+                                .put("callId", tool.callId())
+                                .put("tool", tool.tool())
+                                .put("worker", worker)
+                                .put("attempt", attempt)
+                                .build());
+        };
     }
 
     /** What changed from {@code before} to {@code after}, in order. */

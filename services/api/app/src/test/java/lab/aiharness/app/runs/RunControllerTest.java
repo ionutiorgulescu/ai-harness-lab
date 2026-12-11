@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
+import lab.aiharness.app.ApiContract;
 import lab.aiharness.app.TestDatabase;
 import lab.aiharness.app.marketdata.MarketDataImporter;
 import lab.aiharness.core.conversation.SystemMessage;
@@ -56,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The runs API over real HTTP, with the background workers on and a scripted model in place of
- * the gateway. The context is closed afterwards, so its workers stop.
+ * the gateway. Every response is checked against contracts/api.openapi.yaml ({@link ApiContract}). The context is closed afterwards, so its workers stop.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -201,8 +202,15 @@ class RunControllerTest {
                         types.add(event.get("seq") + " " + event.get("type").asString()));
         assertThat(types)
                 .containsExactly(
-                        "1 run.created", "2 model.replied", "3 tool.finished", "4 model.replied", "5 run.finished");
-        JsonNode toolFinished = JSON.readTree(events.body()).get(2).get("data");
+                        "1 run.created",
+                        "2 model.started",
+                        "3 model.replied",
+                        "4 tool.started",
+                        "5 tool.finished",
+                        "6 model.started",
+                        "7 model.replied",
+                        "8 run.finished");
+        JsonNode toolFinished = JSON.readTree(events.body()).get(4).get("data");
         assertThat(toolFinished.get("tool").asString()).isEqualTo("get_quote");
         assertThat(toolFinished.get("status").asString()).isEqualTo("SUCCEEDED");
         assertThat(events.body()).doesNotContain("127.50"); // figures only, not what was said
@@ -331,16 +339,30 @@ class RunControllerTest {
 
         assertThat(stream.statusCode()).isEqualTo(200);
         assertThat(stream.headers().firstValue("content-type").orElseThrow()).startsWith("text/event-stream");
-        assertThat(ids(lines)).containsExactly("1", "2", "3", "4", "5");
+        assertThat(ids(lines)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
         assertThat(lines.stream().filter(line -> line.startsWith("event:")))
                 .containsExactly(
                         "event:run.created",
+                        "event:model.started",
                         "event:model.replied",
+                        "event:tool.started",
                         "event:tool.finished",
+                        "event:model.started",
                         "event:model.replied",
                         "event:run.finished");
         assertThat(lines) // jsonb keeps keys in its own order, so look for the field
                 .anyMatch(line -> line.startsWith("data:") && line.contains("\"callId\":\"call_1\""));
+        // Each message is the whole event, as GET /runs/{id}/events gives it (the contract's RunEvent).
+        List<String> data = lines.stream()
+                .filter(line -> line.startsWith("data:"))
+                .map(line -> line.substring("data:".length()))
+                .toList();
+        assertThat(data).hasSize(8);
+        assertThat(JSON.readTree(data.getFirst()).get("seq").asInt()).isEqualTo(1);
+        assertThat(JSON.readTree(data.getFirst()).get("type").asString()).isEqualTo("run.created");
+        assertThat(JSON.readTree(data.getLast()).has("createdAt")).isTrue();
+        assertThat(JSON.readTree(data.getLast()).get("data").get("status").asString())
+                .isEqualTo("answered");
     }
 
     @Test
@@ -351,10 +373,10 @@ class RunControllerTest {
         waitForEnd(id);
 
         List<String> rest = openStream(id, "1").body().toList();
-        List<String> none = openStream(id, "3").body().toList();
+        List<String> none = openStream(id, "4").body().toList();
         HttpResponse<Stream<String>> unknown = openStream(UUID.randomUUID().toString(), null);
 
-        assertThat(ids(rest)).containsExactly("2", "3"); // model.replied, run.finished
+        assertThat(ids(rest)).containsExactly("2", "3", "4"); // model.started, model.replied, run.finished
         assertThat(ids(none)).isEmpty();
         assertThat(unknown.statusCode()).isEqualTo(404);
     }
@@ -392,6 +414,40 @@ class RunControllerTest {
     }
 
     @Test
+    void runs_are_listed_newest_first_a_page_at_a_time() throws Exception {
+        model.replies.add(reply("Hello.", List.of(), FinishReason.STOP, new Usage(100, 2)));
+        model.replies.add(reply("Hi again.", List.of(), FinishReason.STOP, new Usage(120, 3)));
+        String older = askAndWait("{\"question\": \"Hi?\"}").get("id").asString();
+        String newer = askAndWait("{\"question\": \"Hi again?\"}").get("id").asString();
+
+        HttpResponse<String> first = get("/runs?limit=1");
+        JsonNode page = JSON.readTree(first.body());
+        HttpResponse<String> second =
+                get("/runs?limit=1&cursor=" + page.get("next").asString());
+
+        assertThat(first.statusCode()).isEqualTo(200);
+        JsonNode summary = page.get("items").get(0);
+        assertThat(summary.get("id").asString()).isEqualTo(newer);
+        assertThat(summary.get("question").asString()).isEqualTo("Hi again?");
+        assertThat(summary.get("status").asString()).isEqualTo("answered");
+        assertThat(summary.get("steps").asInt()).isEqualTo(1);
+        assertThat(summary.get("tokens").asInt()).isEqualTo(123);
+        assertThat(summary.has("finishedAt")).isTrue();
+        assertThat(JSON.readTree(second.body()).get("items").get(0).get("id").asString())
+                .isEqualTo(older);
+    }
+
+    @Test
+    void a_bad_page_size_or_cursor_is_a_400_problem() throws Exception {
+        for (String query : List.of("limit=0", "limit=51", "limit=ten", "cursor=not-a-cursor")) {
+            HttpResponse<String> response = get("/runs?" + query);
+
+            assertThat(response.statusCode()).as(query).isEqualTo(400);
+            assertThat(response.headers().firstValue("content-type")).as(query).hasValue("application/problem+json");
+        }
+    }
+
+    @Test
     void a_blank_question_is_a_problem_response() throws Exception {
         HttpResponse<String> response = post("{\"question\": \"   \"}");
 
@@ -408,7 +464,8 @@ class RunControllerTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .GET()
                 .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        return ApiContract.check(
+                request.method(), HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
     /** POSTs a question, expects 202, and waits for the run to end. */
@@ -441,7 +498,8 @@ class RunControllerTest {
                 .header("Idempotency-Key", idempotencyKey)
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        return ApiContract.check(
+                request.method(), HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
     private HttpResponse<String> postTo(String path, String body) throws IOException, InterruptedException {
@@ -449,6 +507,7 @@ class RunControllerTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        return ApiContract.check(
+                request.method(), HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()));
     }
 }
