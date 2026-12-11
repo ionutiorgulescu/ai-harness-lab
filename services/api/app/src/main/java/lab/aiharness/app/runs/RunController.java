@@ -37,8 +37,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * {@code POST /runs} asks a question and answers 202 at once, with the
  * queued run and its URL; a background worker does the work (ADR 0013). {@code GET /runs/{id}}
  * reads the run as it stands, {@code GET /runs/{id}/events} lists what happened, in order,
- * {@code GET /runs/{id}/events/stream} sends it as it happens, and {@code POST /runs/{id}/cancel}
- * stops it; {@code DELETE /runs/{id}} takes a finished run off the list. {@code POST /runs/{id}/approval} approves or denies the tool call a paused run waits
+ * {@code GET /runs/{id}/events/stream} sends it as it happens, and {@code GET /runs/{id}/sources}
+ * lists the outside sources it read, {@code POST /runs/{id}/cancel} stops it; {@code DELETE /runs/{id}} takes a finished run off the list. {@code POST /runs/{id}/approval} approves or denies the tool call a paused run waits
  * on. A run that stops on a limit is not an error: its
  * status says {@code stopped} and why. Errors are problem responses (RFC 9457): 400 for an
  * invalid question, id, page size or cursor, 404 for an unknown run, 409 for cancelling a finished one, hiding one still going, or deciding on a run that isn't waiting, 422 for an
@@ -86,10 +86,12 @@ class RunController {
 
     private final RunService runs;
     private final RunEventStream stream;
+    private final RunSources sources;
 
-    RunController(RunService runs, RunEventStream stream) {
+    RunController(RunService runs, RunEventStream stream, RunSources sources) {
         this.runs = runs;
         this.stream = stream;
+        this.sources = sources;
     }
 
     /**
@@ -179,6 +181,12 @@ class RunController {
     @GetMapping("/runs/{id}")
     RunResponse get(@PathVariable UUID id) {
         return RunResponse.of(stored(id));
+    }
+
+    /** The outside sources the run read, with links from the database, never from the model. */
+    @GetMapping("/runs/{id}/sources")
+    RunSources.Response sources(@PathVariable UUID id) {
+        return sources.of(stored(id));
     }
 
     @GetMapping("/runs/{id}/events")

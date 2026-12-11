@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { Decision, Problem, Run, RunPage } from './types';
+import type { Decision, PriceSeries, Problem, Run, RunPage, SourceArticle } from './types';
 
 /**
  * The typed HTTP client for the Java API, generated from the contract: paths, parameters and
@@ -71,6 +71,17 @@ export async function decideApproval(id: string, decision: Decision, note?: stri
       body: note ? { decision, note } : { decision },
     }),
   );
+}
+
+/** The news articles a run read, with links from the database (never from the model). */
+export async function getRunSources(id: string): Promise<SourceArticle[]> {
+  const sources = unwrap(await api.GET('/runs/{id}/sources', { params: { path: { id } } }));
+  return sources.articles;
+}
+
+/** A ticker's daily closes from `from` to `to`, oldest first. */
+export async function getPrices(symbol: string, from: string, to: string): Promise<PriceSeries> {
+  return unwrap(await api.GET('/market/prices', { params: { query: { symbol, from, to } } }));
 }
 
 /** The run's live events (Server-Sent Events), for EventSource. */

@@ -150,6 +150,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{id}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The outside sources a run read
+         * @description The news articles the run's `get_news` calls returned, in order. The model only saw each
+         *     article's id: the title, publisher and link here come from the database, so no link can
+         *     have been written by the model or by a headline. Only `https` links are listed.
+         */
+        get: operations["getRunSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/market/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A ticker's daily closes over a period
+         * @description For the console's charts, which ask for the periods the agent's own tool calls used.
+         *     Oldest first; empty if the period has no trading days.
+         */
+        get: operations["getPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portfolio": {
         parameters: {
             query?: never;
@@ -217,6 +263,38 @@ export interface components {
              * @description When the run was taken off the runs list. Absent while it is listed.
              */
             hiddenAt?: string;
+        };
+        RunSources: {
+            articles: components["schemas"]["SourceArticle"][];
+        };
+        /** @description A news article the run read, as the database has it. */
+        SourceArticle: {
+            /** @description The `get_news` call that returned it. */
+            callId: string;
+            symbol: string;
+            /** @description Cleaned to one line of visible text, at most 300 characters. */
+            title: string;
+            publisher: string;
+            /** Format: date-time */
+            publishedAt: string;
+            /** Format: uri */
+            url: string;
+            /**
+             * @description The link's host, shown next to it so a reader sees where it goes.
+             * @example www.fool.com
+             */
+            domain: string;
+        };
+        PriceSeries: {
+            symbol: string;
+            prices: components["schemas"]["PricePoint"][];
+        };
+        PricePoint: {
+            /** Format: date */
+            date: string;
+            close: number;
+            /** @description The close adjusted for splits and dividends; total return follows it. */
+            adjClose: number;
         };
         /** @description The tool call a paused run waits on. Present while the status is `awaiting_approval`. */
         PendingApproval: {
@@ -840,6 +918,66 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getRunSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's sources; empty if it read none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSources"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPrices: {
+        parameters: {
+            query: {
+                symbol: string;
+                from: string;
+                /** @description On or after `from`, at most ten years later. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The days in the period. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceSeries"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description No ticker with this symbol. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getPortfolio: {

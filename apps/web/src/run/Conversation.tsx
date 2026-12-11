@@ -5,6 +5,7 @@ import { getRun } from '../api/client';
 import type { Run } from '../api/types';
 import ui from '../shared/ui.module.css';
 import styles from './Conversation.module.css';
+import { Report } from '../report/Report';
 import { ApprovalCard } from './ApprovalCard';
 import { StepList } from './StepList';
 
@@ -83,9 +84,12 @@ function Reply({ run }: { run: Run }) {
       // The answer is Markdown written by the model: rendered without raw HTML, so it can't
       // inject markup or scripts.
       return (
-        <div className={styles.answer}>
-          <Markdown>{run.answer ?? ''}</Markdown>
-        </div>
+        <>
+          <div className={styles.answer}>
+            <Markdown>{run.answer ?? ''}</Markdown>
+          </div>
+          <Report run={run} />
+        </>
       );
     case 'stopped':
       return (
