@@ -8,6 +8,10 @@
 ![node](https://img.shields.io/badge/node-%3E%3D24-339933)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
+![The console answering a question: the live system map while the agent works, then the answer with its chart, sources and timeline](docs/media/console-demo.gif)
+
+<sub>A new question in the console, recorded locally with qwen3:8b on Ollama. The agent works in the background while the system map lights up each part it uses (sped up 3× in the clip); the answer comes with a chart, its sources and a timeline of every model call, tool call and save.</sub>
+
 ---
 
 ## Why this project
