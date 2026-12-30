@@ -14,7 +14,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
     "tokenizers>=0.23.3",
-    "uvicorn>=0.56.0",
+    "uvicorn>=0.57.0",
 ]
 
 [build-system]
